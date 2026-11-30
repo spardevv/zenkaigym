@@ -7,6 +7,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 import com.zenkaigym.domain.tr
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +19,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -124,6 +128,20 @@ fun HomeScreen(viewModel: ZenViewModel, onNavigate: (String) -> Unit, showMenuSe
     val water by viewModel.waterToday.collectAsStateWithLifecycle()
     val waterGoal by viewModel.waterGoal.collectAsStateWithLifecycle()
 
+    // Se o conteúdo não couber (celular mais baixo, barra de 3 botões, letra maior), o Dojo se compacta uma vez:
+    // tira os kanji dos músculos e aperta os espaços. A rolagem continua só como último recurso.
+    val scroll = rememberScrollState()
+    val layout = currentWindowLayout
+    var tight by remember(layout) { mutableStateOf(false) }
+    // Espera a tela assentar (o título do treino se ajusta depois da primeira medida): se a sobra some nesse meio-tempo,
+    // o efeito é cancelado e nada muda.
+    LaunchedEffect(scroll.maxValue) {
+        if (scroll.maxValue > 0) {
+            delay(150)
+            tight = true
+        }
+    }
+
     ZenPage {
       Column(Modifier.fillMaxSize()) {
         ZenFixedHeader(
@@ -131,9 +149,9 @@ fun HomeScreen(viewModel: ZenViewModel, onNavigate: (String) -> Unit, showMenuSe
             trailing = if (showMenuSeal) ({ MenuSeal { onNavigate(Routes.MENU) } }) else ({})
         )
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState())
-                .padding(start = currentWindowLayout.gutter, end = currentWindowLayout.gutter, top = 4.dp, bottom = currentWindowLayout.gutter),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            Modifier.weight(1f).verticalScroll(scroll)
+                .padding(start = layout.gutter, end = layout.gutter, top = 4.dp, bottom = if (tight) 8.dp else layout.gutter),
+            verticalArrangement = Arrangement.spacedBy(if (tight) 6.dp else 8.dp)
         ) {
             if (profile == null) {
                 ZenCard(accent = Aka) {
@@ -163,7 +181,8 @@ fun HomeScreen(viewModel: ZenViewModel, onNavigate: (String) -> Unit, showMenuSe
                         workout, assignment, window, onNavigate, workoutDone, workoutSkipped, setsToday,
                         onTrain = viewModel::startTraining, onSkip = viewModel::setWorkoutSkipped,
                         onDone = viewModel::setWorkoutDone,
-                        onChange = { changingWorkout = true }
+                        onChange = { changingWorkout = true },
+                        compact = tight
                     ) { day ->
                         // O treino de hoje já aparece com as trocas feitas só para hoje.
                         WorkoutSwaps.apply(day, swaps, exercises)
@@ -253,9 +272,10 @@ private fun TodayWorkout(
     onSkip: (Boolean) -> Unit,
     onDone: (Boolean) -> Unit,
     onChange: () -> Unit,
+    compact: Boolean,
     withSwaps: (WorkoutDayFull) -> WorkoutDayFull
 ) {
-    val compactHeight = currentWindowLayout.heightDp < 700
+    val compactHeight = compact || currentWindowLayout.heightDp < 700
     var menuOpen by remember { mutableStateOf(false) }
     ZenCard(accent = Aka, entranceIndex = 1) {
         val today = assignment.session?.let(withSwaps)
@@ -282,16 +302,23 @@ private fun TodayWorkout(
                 val items = today.items.sortedBy { it.item.position }
                 val count = setCount(today.items.map { it.exercise.id to it.item.sets }, logged)
                 val state = TrainingFlow.dojoState(true, true, done, skipped, count)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SectionTitle(tr("Treino de hoje"), Modifier.weight(1f), accent = Aka)
-                    if (window != null) {
-                        Text("${window.format()} · ${window.durationLabel()}", color = Zen.p.muted, style = MaterialTheme.typography.labelLarge)
+                val title = tr("Treino de hoje")
+                val time = window?.let { "${it.format()} · ${it.durationLabel()}" }
+                // Título e horário numa linha só; sem espaço para os dois, o horário (sem a duração) abre o resumo
+                // em vez de quebrar o título em duas linhas.
+                var rowWidth by remember { mutableStateOf(0) }
+                val timeBeside = time != null && fitsBeside(title, time, rowWidth)
+                Row(Modifier.fillMaxWidth().onSizeChanged { rowWidth = it.width }, verticalAlignment = Alignment.CenterVertically) {
+                    SectionTitle(title, Modifier.weight(1f), accent = Aka)
+                    if (timeBeside) {
+                        Text(time!!, Modifier.padding(start = 8.dp), color = Zen.p.muted, style = MaterialTheme.typography.labelLarge, maxLines = 1)
                     }
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(tr(today.day.name).uppercase(), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 // Resumo: quantos exercícios e séries (e de que dia foi remarcado, se for o caso).
-                val summary = tr("{0} exercícios · {1} séries", items.size, items.sumOf { it.item.sets }) +
+                val summary = (if (window != null && !timeBeside) window.format() + " · " else "") +
+                    tr("{0} exercícios · {1} séries", items.size, items.sumOf { it.item.sets }) +
                     if (assignment.moved) " · " + tr("Remarcado de {0}", WEEK_DAYS_SHORT[today.day.dayOfWeek - 1]) else ""
                 Text(summary, color = Zen.p.muted, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (!compactHeight) {
@@ -573,6 +600,25 @@ private fun WaterCard(ml: Int, goal: Int, onAdd: () -> Unit, onUndo: () -> Unit)
             }
             ZenButton(tr("+{0} ml", Water.GLASS_ML), onAdd, accent = Ao, small = true)
         }
+    }
+}
+
+/**
+ * Se [title] (como o SectionTitle desenha) e [time] cabem lado a lado em [widthPx]. Antes de a linha ser
+ * medida pela primeira vez, supõe que sim.
+ */
+@Composable
+private fun fitsBeside(title: String, time: String, widthPx: Int): Boolean {
+    val measurer = rememberTextMeasurer()
+    val titleStyle = MaterialTheme.typography.headlineSmall
+    val timeStyle = MaterialTheme.typography.labelLarge
+    val density = LocalDensity.current
+    return remember(title, time, widthPx, titleStyle, timeStyle, density) {
+        if (widthPx <= 0) return@remember true
+        val t = measurer.measure(title.uppercase(), titleStyle, maxLines = 1, softWrap = false).size.width
+        val w = measurer.measure(time, timeStyle, maxLines = 1, softWrap = false).size.width
+        // Marcador do título (até 14 dp) e seu espaço (8 dp), mais o espaço antes do horário (8 dp).
+        t + w + with(density) { 30.dp.roundToPx() } <= widthPx
     }
 }
 

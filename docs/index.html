@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Zenkaigym 禅 — Treino e dieta com nível, conquistas e visual de mangá</title>
-<meta name="description" content="App Android de treino e dieta com visual de mangá. Sugere metas, ficha e cardápio, e sua evolução vira jogo: nível, sequências e conquistas. Três estilos, 100% offline, sem login, dados só no seu aparelho.">
+<title>Zenkaigym 禅 — Treino, dieta e receitas fit com nível, conquistas e visual de mangá</title>
+<meta name="description" content="App Android de treino e dieta com visual de mangá. Sugere metas, ficha e cardápio, monta marmitas com 18 receitas fit e a lista de compras, e sua evolução vira jogo: nível, desafios e conquistas. Três estilos, 100% offline, sem login, dados só no seu aparelho.">
 <meta property="og:title" content="Zenkaigym 禅">
-<meta property="og:description" content="Treino e dieta com nível, sequências e conquistas. Três estilos, offline, sem login, a decisão é sempre sua.">
+<meta property="og:description" content="Treino, dieta e receitas fit com nível, desafios e conquistas. Três estilos, offline, sem login, a decisão é sempre sua.">
 <meta property="og:image" content="img/dojo.png">
 <meta name="theme-color" content="#F3F0E8">
 <script>
@@ -130,6 +130,12 @@ section>.wrap,section>.shots{width:100%}
 }
 .feat .kanji svg{width:24px;height:24px}
 .feat p{font-size:15px;color:#2b2b30}
+/* oito funcionalidades: quatro por linha no computador */
+.grid.feats{grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:22px}
+.feats .card .in{padding:16px 18px 20px}
+.feats h3{font-size:20px}
+.feats p{font-size:14.5px}
+.eyebrow .new{display:inline-block;background:var(--aka);color:var(--ink);border:2px solid var(--border);padding:0 7px;margin-right:8px;letter-spacing:.1em}
 
 /* galeria */
 .band{background:var(--card);border-block:3px solid var(--border)}
@@ -138,7 +144,12 @@ section>.wrap,section>.shots{width:100%}
 .shots .phone{width:100%;box-shadow:8px 8px 0 var(--shadow)}
 .shots figcaption{margin-top:18px;font-weight:900;font-style:italic;text-transform:uppercase;letter-spacing:-.01em;font-size:18px}
 .shots figcaption small{display:block;font-style:normal;font-weight:600;font-size:13px;color:var(--muted);text-transform:none;letter-spacing:0}
-@media(min-width:1000px){.shots{justify-content:center;overflow:visible}}
+/* centraliza quando cabe; quando não cabe, rola para o lado (com setas no computador) */
+.shots{justify-content:safe center;scrollbar-width:thin}
+.shots-nav{width:100%;max-width:1080px;margin:-18px auto 4px;padding:0 var(--gut);display:none;justify-content:flex-end;gap:12px}
+.shots-nav .btn{width:46px;padding:6px 0;font-size:22px;line-height:1}
+.shots-nav.on{display:flex}
+@media(hover:none){.shots-nav.on{display:none}}
 
 /* instalar */
 .steps{display:grid;gap:26px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));counter-reset:s;list-style:none;padding:0}
@@ -231,6 +242,8 @@ footer a{text-underline-offset:3px}
 .mini .card::before{height:10px}
 .mini .card .in{padding:14px 16px 18px}
 .mini h3{font-size:17px;margin-bottom:6px}
+/* quatro cartões ao lado do celular: dois por linha */
+@media(min-width:860px){.mini.two{grid-template-columns:repeat(2,1fr)}}
 .mini p{font-size:14px;color:#2b2b30}
 .tags{display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0;margin:18px 0 0}
 .tags li{font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:5px 9px;border:2px solid var(--border);background:var(--card)}
@@ -299,20 +312,20 @@ html.loading .hero *{animation-play-state:paused!important}
   <section class="hero">
     <div class="wrap">
       <div>
-        <p class="eyebrow">App Android · Treino + Dieta</p>
+        <p class="eyebrow">App Android · Treino + Dieta + Receitas</p>
         <h1>Treine e coma com <em>foco</em>.</h1>
-        <p class="lead">O Zenkaigym sugere metas, ficha de treino e cardápio a partir dos seus dados, com visual de mangá. <strong>A decisão é sempre sua:</strong> ajuste, troque, aceite ou descarte. E a sua evolução vira jogo: <strong>nível, sequências e conquistas</strong>, sem pressão.</p>
+        <p class="lead">O Zenkaigym sugere metas, ficha de treino e cardápio a partir dos seus dados, com visual de mangá, e monta a semana com <strong>marmitas de receitas fit</strong> e a lista de compras. <strong>A decisão é sempre sua:</strong> ajuste, troque, aceite ou descarte. E a sua evolução vira jogo: <strong>nível, desafios e conquistas</strong>, sem pressão.</p>
         <div class="cta">
           <a class="btn aka" href="https://github.com/spardevv/zenkaigym/releases/latest" data-apk>⬇ Baixar APK <span data-ver></span></a>
           <a class="btn" href="#como-instalar">Como instalar</a>
         </div>
         <p class="meta">Android 7.0+ · Gratuito · Sem anúncios</p>
         <ul class="badges">
-          <li>100% offline</li><li>Sem login</li><li>Dados só no aparelho</li><li>Nível e conquistas</li>
+          <li>100% offline</li><li>Sem login</li><li>Dados só no aparelho</li><li>Receitas fit</li><li>Nível e conquistas</li>
         </ul>
       </div>
       <div>
-        <div class="phone"><img src="img/dojo.webp" width="540" height="1200" alt="Tela Dojo do app: treino de hoje com a lista de exercícios e botão Treinar agora"></div>
+        <div class="phone"><img src="img/dojo.webp" width="540" height="1200" alt="Tela Dojo do app: água do dia, treino de hoje com o botão Treinar agora e a próxima refeição, uma torta de frango fit"></div>
       </div>
     </div>
   </section>
@@ -323,33 +336,77 @@ html.loading .hero *{animation-play-state:paused!important}
         <p class="eyebrow">O que tem no app</p>
         <h2>Tudo para o seu dia</h2>
       </div>
-      <div class="grid">
+      <div class="grid feats">
         <article class="card feat" style="--c:var(--aka)"><div class="in">
           <h3><span class="kanji" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 5.5 C7 7.5 17 7.5 21.5 5.5 M5 11 H19 M7.5 7.5 V20.5 M16.5 7.5 V20.5 M12 7 V11"/></svg></span>Dojo</h3>
-          <p>O treino de hoje e a próxima refeição na tela inicial. Um toque em <b>Feito ✓</b> e pronto; deslize para ver as outras refeições.</p>
+          <p>A tela inicial com a água do dia, o treino de hoje e a próxima refeição. Um botão por cartão e o resto no <b>⋯</b>; o selo 道 abre o menu.</p>
         </div></article>
         <article class="card feat" style="--c:var(--ki)"><div class="in">
           <h3><span class="kanji" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10 12 H14 M6.6 6.5 h2.6 v11 h-2.6 Z M14.8 6.5 h2.6 v11 h-2.6 Z M3 9.5 V14.5 M21 9.5 V14.5"/></svg></span>Treino</h3>
-          <p>Escolha dias e horários. O app sugere a ficha (ABC, superior/inferior, push/pull/legs…) conforme o objetivo, com máquinas e polias primeiro na academia.</p>
-        </div></article>
-        <article class="card feat" style="--c:var(--midori)"><div class="in">
-          <h3><span class="kanji" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12 H20.5 A8.5 8.5 0 0 1 3.5 12 Z M8 8.5 L18.5 3 M12 9 L20.5 6"/></svg></span>Dieta</h3>
-          <p>Meta diária calculada, de 3 a 6 refeições com horário e quantidades, e alimentos adequados a cada período do dia.</p>
-        </div></article>
-        <article class="card feat" style="--c:var(--ao)"><div class="in">
-          <h3><span class="kanji" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8 H19.5 M16 4.5 L19.5 8 L16 11.5 M20 16 H4.5 M8 12.5 L4.5 16 L8 19.5"/></svg></span>Trocas</h3>
-          <p>Toque em qualquer alimento ou exercício para ajustar, trocar por uma alternativa com porção equivalente, criar o seu ou remover.</p>
-        </div></article>
-        <article class="card feat" style="--c:var(--daidai)"><div class="in">
-          <h3><span class="kanji" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10 6 H20 M10 12 H20 M10 18 H20 M4 5.5 L5.5 7 L8 4.5 M4 11.5 L5.5 13 L8 10.5 M4 17.5 L5.5 19 L8 16.5"/></svg></span>Lista de compras</h3>
-          <p>Soma o cardápio para a semana, a quinzena ou o mês, agrupa por categoria e compartilha no WhatsApp, notas ou e-mail.</p>
+          <p>Escolha dias e horários. O app sugere a ficha (ABC, superior/inferior, push/pull/legs…) e diz quando subir a carga, com deload se você estagnar.</p>
         </div></article>
         <article class="card feat" style="--c:var(--sakura)"><div class="in">
           <h3><span class="kanji" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13.5 a7 7 0 1 0 14 0 a7 7 0 1 0 -14 0 M12 13.5 V9.5 M9.5 3 H14.5"/></svg></span>Modo treino</h3>
-          <p>Um exercício por vez, com diagrama dos músculos, cargas, repetições e descanso. Troque um exercício só no treino do dia.</p>
+          <p>Um exercício por vez, com diagrama dos músculos, aquecimento, esforço (RIR) e cardio. O descanso segue na notificação, mesmo com a tela apagada.</p>
+        </div></article>
+        <article class="card feat" style="--c:var(--midori)"><div class="in">
+          <h3><span class="kanji" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12 H20.5 A8.5 8.5 0 0 1 3.5 12 Z M8 8.5 L18.5 3 M12 9 L20.5 6"/></svg></span>Dieta</h3>
+          <p>Meta diária calculada e de 3 a 6 refeições com horário. O cardápio da semana sai por sugestão, com receitas ou à mão, e você revisa antes de aceitar.</p>
+        </div></article>
+        <article class="card feat" style="--c:var(--daidai)"><div class="in">
+          <h3><span class="kanji" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11 H20 V17.5 a2.5 2.5 0 0 1 -2.5 2.5 H6.5 A2.5 2.5 0 0 1 4 17.5 Z M2.5 11 H21.5 M9 7.5 V4.5 M12 8 V3.5 M15 7.5 V4.5"/></svg></span>Receitas</h3>
+          <p>18 receitas fit prontas e as suas, com ingredientes, preparo e como guardar e esquentar. Calorias e macros saem sozinhos.</p>
+        </div></article>
+        <article class="card feat" style="--c:var(--aka)"><div class="in">
+          <h3><span class="kanji" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10 6 H20 M10 12 H20 M10 18 H20 M4 5.5 L5.5 7 L8 4.5 M4 11.5 L5.5 13 L8 10.5 M4 17.5 L5.5 19 L8 16.5"/></svg></span>Lista de compras</h3>
+          <p>Soma o cardápio da semana, da quinzena ou do mês, abre as receitas nos ingredientes e compartilha no WhatsApp, notas ou e-mail.</p>
+        </div></article>
+        <article class="card feat" style="--c:var(--ao)"><div class="in">
+          <h3><span class="kanji" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 C9 7.5 5.5 11.5 5.5 15 a6.5 6.5 0 0 0 13 0 C18.5 11.5 15 7.5 12 3.5 Z M9 15.5 a3 3 0 0 0 3 3"/></svg></span>Água e widget</h3>
+          <p>Meta de água pelo seu peso, lembretes opcionais e um widget na tela inicial do celular com o treino, a próxima refeição e +250 ml.</p>
+        </div></article>
+        <article class="card feat" style="--c:var(--ki)"><div class="in">
+          <h3><span class="kanji" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8 H19.5 M16 4.5 L19.5 8 L16 11.5 M20 16 H4.5 M8 12.5 L4.5 16 L8 19.5"/></svg></span>Trocas</h3>
+          <p>Toque em qualquer alimento ou exercício para ajustar, trocar por uma alternativa com porção equivalente, criar o seu ou remover.</p>
         </div></article>
       </div>
-      <p class="note">Também: “Comi outra coisa” (as refeições restantes se reajustam para fechar a meta), reponderação automática ao mudar seus dados, tema claro ou escuro e três estilos visuais (Shōnen, Kawaii e Isekai).</p>
+      <p class="note">Também: “Comi outra coisa” (as refeições restantes se reajustam para fechar a meta), reponderação automática ao mudar seus dados, backup em .zip com planilhas, app em português, inglês ou japonês, tema claro ou escuro e três estilos visuais (Shōnen, Kawaii e Isekai).</p>
+    </div>
+  </section>
+
+  <section id="receitas">
+    <div class="wrap split phone-first">
+      <div>
+        <div class="phone"><img loading="lazy" src="img/receita.webp" width="540" height="1200" alt="Ficha da receita Carne de panela de acém: porção, calorias e macros, ingredientes em gramas, modo de preparo e como guardar e esquentar"></div>
+      </div>
+      <div>
+        <div class="sec-head">
+          <p class="eyebrow"><span class="new">Novo</span> Receitas</p>
+          <h2>Marmitas fit, do preparo à lista de compras</h2>
+          <p>Monte a semana com pratos que vão à geladeira e ao micro-ondas. Cada receita tem ingredientes em gramas, rendimento, porção, modo de preparo e como guardar e esquentar.</p>
+        </div>
+        <div class="grid mini two">
+          <article class="card feat" style="--c:var(--daidai)"><div class="in">
+            <h3>Catálogo fit</h3>
+            <p><b>18 receitas</b> prontas: carnes de panela, frango cremoso, tortas e salgados de forno, cafés e ceias. Ao adicionar, os ingredientes que faltam entram nos seus alimentos.</p>
+          </div></article>
+          <article class="card feat" style="--c:var(--ki)"><div class="in">
+            <h3>Crie as suas</h3>
+            <p>Escolha os ingredientes e o peso pronto. Calorias e macros da porção saem sozinhos e se refazem quando você edita um alimento.</p>
+          </div></article>
+          <article class="card feat" style="--c:var(--midori)"><div class="in">
+            <h3>Cardápio “Com receitas”</h3>
+            <p>Almoço e jantar viram marmita: receita + arroz ou macarrão + feijão. No café e nos lanches, uma porção com fruta e carboidrato, fechando a meta do dia.</p>
+          </div></article>
+          <article class="card feat" style="--c:var(--ao)"><div class="in">
+            <h3>Compras pela receita</h3>
+            <p>As receitas do cardápio viram ingredientes somados, prontos para a compra da semana, da quinzena ou do mês.</p>
+          </div></article>
+        </div>
+        <ul class="tags" aria-label="Algumas receitas do catálogo">
+          <li>Carne de panela de acém</li><li>Frango cremoso</li><li>Escondidinho de músculo</li><li>Torta de frango fit</li><li>Coxinha fit</li><li>Pão de queijo de batata</li><li>Overnight oats</li>
+        </ul>
+      </div>
     </div>
   </section>
 
@@ -367,28 +424,29 @@ html.loading .hero *{animation-play-state:paused!important}
           <li><b>+10</b>refeição feita</li>
           <li><b>+25</b>recorde de carga</li>
           <li><b>+15</b>peso registrado</li>
+          <li><b>+40</b>desafio da semana</li>
         </ul>
-        <div class="grid mini">
+        <div class="grid mini two">
           <article class="card feat" style="--c:var(--daidai)"><div class="in">
             <h3>Nível e patente</h3>
-            <p>Do <b>Novato</b> à <b>Lenda</b>, com barra de XP até o próximo nível. Aparece no topo do Perfil.</p>
+            <p>Do <b>Novato</b> à <b>Lenda</b>, com barra de XP e uma cena especial a cada nível ou patente nova.</p>
           </div></article>
           <article class="card feat" style="--c:var(--ki)"><div class="in">
-            <h3>Meta da semana</h3>
-            <p>Treinos feitos contra o planejado, os sete dias marcados e a constância da dieta até agora.</p>
+            <h3>Desafios da semana</h3>
+            <p>Três desafios novos toda semana, como treinos, peso e água. E um cartão com o resumo da semana para compartilhar.</p>
           </div></article>
           <article class="card feat" style="--c:var(--midori)"><div class="in">
-            <h3>Sequências</h3>
-            <p>Semanas seguidas cumprindo a meta de treinos e dias seguidos com todas as refeições feitas.</p>
+            <h3>Sequências e escudos</h3>
+            <p>Semanas seguidas na meta de treinos e dias com todas as refeições. Escudos guardam a sequência num deslize.</p>
           </div></article>
           <article class="card feat" style="--c:var(--sakura)"><div class="in">
-            <h3>14 conquistas</h3>
-            <p>Do primeiro treino a uma tonelada levantada, com barra de progresso em cada uma.</p>
+            <h3>17 conquistas</h3>
+            <p>Do primeiro treino a dez toneladas levantadas, com barra de progresso em cada uma.</p>
           </div></article>
         </div>
       </div>
       <div>
-        <div class="phone"><img loading="lazy" src="img/evolucao.webp" width="540" height="1200" alt="Tela Evolução: nível 1 Novato com barra de XP, meta da semana, dias treinados e próximas conquistas"></div>
+        <div class="phone"><img loading="lazy" src="img/evolucao.webp" width="540" height="1200" alt="Tela Evolução: nível 1 Novato com barra de XP, treinos e dieta da semana e os três desafios da semana"></div>
       </div>
     </div>
   </section>
@@ -396,7 +454,7 @@ html.loading .hero *{animation-play-state:paused!important}
   <section id="graficos">
     <div class="wrap split phone-first">
       <div>
-        <div class="phone"><img loading="lazy" src="img/conquistas.webp" width="540" height="1200" alt="Aba Conquistas com a lista de conquistas e barras de progresso"></div>
+        <div class="phone"><img loading="lazy" src="img/conquistas.webp" width="540" height="1200" alt="Aba Conquistas: 1 de 17 desbloqueadas, cada uma com barra de progresso"></div>
       </div>
       <div>
         <div class="sec-head">
@@ -407,7 +465,7 @@ html.loading .hero *{animation-play-state:paused!important}
         <div class="grid mini">
           <article class="card feat" style="--c:var(--ki)"><div class="in">
             <h3>Treino</h3>
-            <p>Treinos e volume por semana, média e melhor semana, músculos mais treinados nos últimos 30 dias e recordes de carga recentes.</p>
+            <p>Treinos e volume por semana, músculos mais treinados, recordes e o histórico de cada exercício com a carga máxima estimada (1RM).</p>
           </div></article>
           <article class="card feat" style="--c:var(--midori)"><div class="in">
             <h3>Dieta</h3>
@@ -415,11 +473,11 @@ html.loading .hero *{animation-play-state:paused!important}
           </div></article>
           <article class="card feat" style="--c:var(--daidai)"><div class="in">
             <h3>Peso</h3>
-            <p>Variação total, em 30 dias e por semana, um gráfico por data e se você está no rumo do seu objetivo.</p>
+            <p>Registre o peso na própria aba e veja a variação total, em 30 dias e por semana, e se você está no rumo do objetivo.</p>
           </div></article>
         </div>
         <ul class="tags" aria-label="Exemplos de conquistas">
-          <li>Primeiro passo</li><li>Semana cheia</li><li>Mês de ferro</li><li>Uma tonelada</li><li>Caçador de recordes</li><li>Mesa em dia</li>
+          <li>Primeiro passo</li><li>Semana cheia</li><li>Mês de ferro</li><li>Uma tonelada</li><li>Caçador de recordes</li><li>Mesa em dia</li><li>Desafiante</li><li>Bem hidratado</li>
         </ul>
       </div>
     </div>
@@ -461,13 +519,22 @@ html.loading .hero *{animation-play-state:paused!important}
         <h2>Telas do app</h2>
       </div>
     </div>
+    <div class="shots-nav" aria-hidden="true">
+      <button class="btn small" type="button" data-shots="-1" tabindex="-1">‹</button>
+      <button class="btn small" type="button" data-shots="1" tabindex="-1">›</button>
+    </div>
     <div class="shots" tabindex="0" aria-label="Galeria de telas (role para o lado)">
-      <figure><div class="phone"><img loading="lazy" src="img/dojo.webp" width="540" height="1200" alt="Tela Dojo"></div><figcaption>Dojo<small>O dia em uma tela</small></figcaption></figure>
-      <figure><div class="phone"><img loading="lazy" src="img/evolucao.webp" width="540" height="1200" alt="Tela Evolução com nível, XP e meta da semana"></div><figcaption>Evolução<small>Nível, metas e sequências</small></figcaption></figure>
-      <figure><div class="phone"><img loading="lazy" src="img/conquistas.webp" width="540" height="1200" alt="Aba Conquistas com barras de progresso"></div><figcaption>Conquistas<small>14 para desbloquear</small></figcaption></figure>
-      <figure><div class="phone"><img loading="lazy" src="img/treino.webp" width="540" height="1200" alt="Tela Treino com dias e horários"></div><figcaption>Treino<small>Dias, horários e ficha</small></figcaption></figure>
-      <figure><div class="phone"><img loading="lazy" src="img/dieta.webp" width="540" height="1200" alt="Tela Dieta com meta diária e refeições"></div><figcaption>Dieta<small>Meta, horários e refeições</small></figcaption></figure>
-      <figure><div class="phone"><img loading="lazy" src="img/modo.webp" width="540" height="1200" alt="Modo treino com diagrama de músculos e séries"></div><figcaption>Modo treino<small>Um exercício por vez</small></figcaption></figure>
+      <figure><div class="phone"><img loading="lazy" src="img/dojo.webp" width="540" height="1200" alt="Tela Dojo com água, treino de hoje e próxima refeição"></div><figcaption>Dojo<small>O dia em uma tela</small></figcaption></figure>
+      <figure><div class="phone"><img loading="lazy" src="img/menu.webp" width="540" height="1200" alt="Menu com Treino, Dieta, Evolução, Perfil e Ajustes"></div><figcaption>Menu<small>Tudo a um toque do Dojo</small></figcaption></figure>
+      <figure><div class="phone"><img loading="lazy" src="img/treino.webp" width="540" height="1200" alt="Tela Treino com a ficha ativa e os exercícios do dia"></div><figcaption>Treino<small>Ficha, agenda e exercícios</small></figcaption></figure>
+      <figure><div class="phone"><img loading="lazy" src="img/modo.webp" width="540" height="1200" alt="Modo treino com séries, cargas e contagem do descanso"></div><figcaption>Modo treino<small>Séries e descanso</small></figcaption></figure>
+      <figure><div class="phone"><img loading="lazy" src="img/conclusao.webp" width="540" height="1200" alt="Tela de treino concluído com séries, volume, recordes e XP ganho"></div><figcaption>Conclusão<small>O XP do treino</small></figcaption></figure>
+      <figure><div class="phone"><img loading="lazy" src="img/dieta.webp" width="540" height="1200" alt="Cardápio da semana com almoço de carne de panela, arroz e feijão"></div><figcaption>Dieta<small>Cardápio da semana</small></figcaption></figure>
+      <figure><div class="phone"><img loading="lazy" src="img/receitas.webp" width="540" height="1200" alt="Aba Receitas com filtros por refeição e as receitas salvas"></div><figcaption>Receitas<small>Catálogo e as suas</small></figcaption></figure>
+      <figure><div class="phone"><img loading="lazy" src="img/receita.webp" width="540" height="1200" alt="Ficha da receita com ingredientes, preparo e como guardar"></div><figcaption>Ficha da receita<small>Preparo e como guardar</small></figcaption></figure>
+      <figure><div class="phone"><img loading="lazy" src="img/compras.webp" width="540" height="1200" alt="Lista de compras da semana com os ingredientes das receitas"></div><figcaption>Lista de compras<small>Receitas viram ingredientes</small></figcaption></figure>
+      <figure><div class="phone"><img loading="lazy" src="img/evolucao.webp" width="540" height="1200" alt="Tela Evolução com nível, XP e desafios da semana"></div><figcaption>Evolução<small>Nível e desafios</small></figcaption></figure>
+      <figure><div class="phone"><img loading="lazy" src="img/conquistas.webp" width="540" height="1200" alt="Aba Conquistas com barras de progresso"></div><figcaption>Conquistas<small>17 para desbloquear</small></figcaption></figure>
     </div>
   </section>
 
@@ -573,6 +640,24 @@ html.loading .hero *{animation-play-state:paused!important}
   } else {
     window.addEventListener('scroll', function () { set(hero.getBoundingClientRect().bottom < 70); }, { passive: true });
   }
+})();
+</script>
+<script>
+// Setas da galeria: aparecem só quando há telas fora da vista e rolam uma tela por vez.
+(function () {
+  var nav = document.querySelector('.shots-nav'), shots = document.querySelector('.shots');
+  if (!nav || !shots) return;
+  function check() { nav.classList.toggle('on', shots.scrollWidth > shots.clientWidth + 4); }
+  nav.querySelectorAll('[data-shots]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var fig = shots.querySelector('figure');
+      var step = fig ? fig.getBoundingClientRect().width + 28 : 280;
+      shots.scrollBy({ left: step * Number(b.getAttribute('data-shots')), behavior: 'smooth' });
+    });
+  });
+  window.addEventListener('resize', check);
+  window.addEventListener('load', check);
+  check();
 })();
 </script>
 <script>
