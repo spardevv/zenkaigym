@@ -389,7 +389,7 @@ private fun DietStep(viewModel: ZenViewModel) {
         WeekSetupDialog(
             slots = slots, goalKcal = profile?.targetKcal ?: suggested?.kcal ?: plan?.plan?.kcal, initial = null,
             onDismiss = { custom = false },
-            onCreate = { manual, cheat -> viewModel.createWeek(manual, cheat); custom = false }
+            onCreate = { mode, cheat, catalog -> viewModel.createWeek(mode, cheat, catalog); custom = false }
         )
     }
 }

@@ -8,6 +8,7 @@ import com.zenkaigym.ui.components.ZenFixedHeader
 import com.zenkaigym.ui.components.HeaderBar
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.heightIn
+import com.zenkaigym.domain.DietMode
 import com.zenkaigym.domain.tr
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.mutableIntStateOf
@@ -86,6 +87,7 @@ import com.zenkaigym.ui.components.currentWindowLayout
 import com.zenkaigym.ui.components.ZenTimePickerDialog
 import com.zenkaigym.ui.components.accent
 import com.zenkaigym.ui.components.shortLabel
+import com.zenkaigym.ui.theme.Daidai
 import com.zenkaigym.ui.theme.Aka
 import com.zenkaigym.ui.theme.Ao
 import com.zenkaigym.ui.theme.Ki
@@ -112,6 +114,7 @@ fun DietScreen(viewModel: ZenViewModel, onBack: () -> Unit) {
     val suggested by viewModel.suggestedTarget.collectAsStateWithLifecycle()
     val slots by viewModel.mealSlots.collectAsStateWithLifecycle()
     val foods by viewModel.foods.collectAsStateWithLifecycle()
+    val recipes by viewModel.recipes.collectAsStateWithLifecycle()
     val done by viewModel.mealsDone.collectAsStateWithLifecycle()
     val skipped by viewModel.mealsSkipped.collectAsStateWithLifecycle()
     val clock by viewModel.clock.collectAsStateWithLifecycle()
@@ -156,7 +159,9 @@ fun DietScreen(viewModel: ZenViewModel, onBack: () -> Unit) {
         Spacer(Modifier.height(10.dp))
         val tab = DietTab.entries[tabIndex.coerceIn(0, DietTab.entries.lastIndex)]
         Box(Modifier.weight(1f)) {
-        if (tab == DietTab.FOODS) FoodsTab(viewModel) else {
+        if (tab == DietTab.FOODS) FoodsTab(viewModel)
+        else if (tab == DietTab.RECIPES) RecipesTab(viewModel)
+        else {
         val listState = rememberLazyListState()
         LaunchedEffect(tabIndex) { listState.scrollToItem(0) }
         LazyColumn(
@@ -202,7 +207,7 @@ fun DietScreen(viewModel: ZenViewModel, onBack: () -> Unit) {
                     profile?.let { p -> item(key = "target") { TargetCard(p, suggested, viewModel) } }
                     item(key = "schedule") { ScheduleCard(slots, viewModel) }
                 }
-                DietTab.FOODS -> Unit
+                DietTab.FOODS, DietTab.RECIPES -> Unit
             }
         }
         ScrollHints(listState.canScrollBackward, listState.canScrollForward, Modifier.fillMaxSize())
@@ -219,7 +224,7 @@ fun DietScreen(viewModel: ZenViewModel, onBack: () -> Unit) {
 
     if (shopping) {
         if (shoppingPlan == null) shopping = false
-        else ShoppingListDialog(shoppingPlan) { shopping = false }
+        else ShoppingListDialog(shoppingPlan, recipes) { shopping = false }
     }
 
     if (setup) {
@@ -227,7 +232,7 @@ fun DietScreen(viewModel: ZenViewModel, onBack: () -> Unit) {
         WeekSetupDialog(
             slots = slots, goalKcal = goal, initial = shown?.cheatDay(),
             onDismiss = { setup = false },
-            onCreate = { manual, cheat -> viewModel.createWeek(manual, cheat); setup = false; tabIndex = DietTab.MENU.ordinal }
+            onCreate = { mode, cheat, catalog -> viewModel.createWeek(mode, cheat, catalog); setup = false; tabIndex = DietTab.MENU.ordinal }
         )
     }
 
@@ -442,12 +447,14 @@ internal fun WeekSetupDialog(
     goalKcal: Int?,
     initial: CheatDay?,
     onDismiss: () -> Unit,
-    onCreate: (manual: Boolean, cheat: CheatDay?) -> Unit
+    onCreate: (mode: DietMode, cheat: CheatDay?, catalog: Boolean) -> Unit
 ) {
     val types = remember(slots) { slots.sortedBy { it.position }.map { it.type } }
     val goal = goalKcal ?: 2000
     val limit = CheatRules.limit(goal)
-    var manual by remember { mutableStateOf(false) }
+    var mode by remember { mutableStateOf(DietMode.SUGGESTED) }
+    var catalog by remember { mutableStateOf(true) }
+    val manual = mode == DietMode.MANUAL
     var useCheat by remember { mutableStateOf(initial != null) }
     var cheatDay by remember { mutableStateOf(initial?.dayOfWeek ?: 6) }
     val kcalByType = remember {
@@ -461,7 +468,7 @@ internal fun WeekSetupDialog(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ZenButton(if (manual) tr("Criar em branco") else tr("Montar cardápio"), {
                 val cheat = if (useCheat && chosen.isNotEmpty()) CheatDay(cheatDay, chosen) else null
-                onCreate(manual, cheat)
+                onCreate(mode, cheat, catalog)
             }, Modifier.weight(1f), accent = Midori, fill = true)
             ZenButton(tr("Cancelar"), onDismiss, Modifier.weight(1f), accent = Zen.p.card, fill = true)
         }
@@ -469,15 +476,32 @@ internal fun WeekSetupDialog(
         Text(tr("COMO MONTAR"), color = Zen.p.muted, style = MaterialTheme.typography.labelSmall)
         Spacer(Modifier.height(4.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            ZenChip(tr("Sugestão"), !manual, { manual = false }, Modifier.weight(1f), accent = Midori, compact = true)
-            ZenChip(tr("À mão"), manual, { manual = true }, Modifier.weight(1f), accent = Midori, compact = true)
+            ZenChip(tr("Sugestão"), mode == DietMode.SUGGESTED, { mode = DietMode.SUGGESTED }, Modifier.weight(1f), accent = Midori, compact = true)
+            ZenChip(tr("Com receitas"), mode == DietMode.RECIPES, { mode = DietMode.RECIPES }, Modifier.weight(1f), accent = Midori, compact = true)
+            ZenChip(tr("À mão"), manual, { mode = DietMode.MANUAL }, Modifier.weight(1f), accent = Midori, compact = true)
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            if (manual) tr("Cria a semana em branco: você adiciona os alimentos de cada refeição.")
-            else tr("O app monta os sete dias variando os pratos com seus alimentos. Dá para ajustar depois."),
+            when (mode) {
+                DietMode.MANUAL -> tr("Cria a semana em branco: você adiciona os alimentos de cada refeição.")
+                DietMode.RECIPES -> tr("Almoço e jantar viram marmitas: uma receita com arroz ou macarrão e feijão. No café e nos lanches, uma receita com fruta.")
+                DietMode.SUGGESTED -> tr("O app monta os sete dias variando os pratos com seus alimentos. Dá para ajustar depois.")
+            },
             color = Zen.p.muted, style = MaterialTheme.typography.bodyMedium
         )
+        if (mode == DietMode.RECIPES) {
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ZenChip(tr("Minhas + catálogo"), catalog, { catalog = true }, Modifier.weight(1f), accent = Daidai, compact = true)
+                ZenChip(tr("Só as minhas"), !catalog, { catalog = false }, Modifier.weight(1f), accent = Daidai, compact = true)
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                if (catalog) tr("As receitas do catálogo entram nas suas, com os alimentos que faltarem.")
+                else tr("Usa só as receitas que você já salvou."),
+                color = Zen.p.muted, style = MaterialTheme.typography.bodyMedium
+            )
+        }
         Spacer(Modifier.height(14.dp))
         Text(tr("DIA DO LIXO"), color = Zen.p.muted, style = MaterialTheme.typography.labelSmall)
         Spacer(Modifier.height(4.dp))
@@ -562,7 +586,7 @@ private fun MealItems(meal: MealFull, onEdit: (Long) -> Unit, onAdd: () -> Unit)
 }
 
 /** Abas internas da Dieta. */
-private enum class DietTab(val pt: String) { MENU("Cardápio"), TARGET("Meta"), FOODS("Alimentos") }
+private enum class DietTab(val pt: String) { MENU("Cardápio"), TARGET("Meta"), RECIPES("Receitas"), FOODS("Alimentos") }
 
 private const val CLOSED = -1L
 
@@ -575,6 +599,9 @@ private fun FoodItemDialog(meal: MealFull, entry: MealItemFull, foods: List<Food
     val grams = entry.item.grams
     var registering by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf(false) }
+    var showRecipe by remember { mutableStateOf(false) }
+    val recipes by viewModel.recipes.collectAsStateWithLifecycle()
+    val recipe = recipes.firstOrNull { it.food.id == food.id }
     val alternatives = remember(foods, food.id, meal.meal.type) {
         DietPlanner.alternatives(foods, food.category, meal.meal.type, excludeId = food.id)
     }
@@ -599,6 +626,10 @@ private fun FoodItemDialog(meal: MealFull, entry: MealItemFull, foods: List<Food
             tr("{0} kcal · {1} g proteína", (food.kcalPer100 * grams / 100).roundToInt(), (food.proteinPer100 * grams / 100).roundToInt()),
             color = Zen.p.muted
         )
+        if (recipe != null) {
+            Spacer(Modifier.height(8.dp))
+            ZenButton(tr("Ver receita"), { showRecipe = true }, accent = Daidai, small = true)
+        }
         Spacer(Modifier.height(14.dp))
         Text(tr("TROCAR POR ({0})", food.category.label.uppercase()), color = Zen.p.muted, style = MaterialTheme.typography.labelSmall)
         Spacer(Modifier.height(4.dp))
@@ -612,6 +643,9 @@ private fun FoodItemDialog(meal: MealFull, entry: MealItemFull, foods: List<Food
         }
     }
 
+    if (showRecipe && recipe != null) {
+        RecipeDetailDialog(recipe, viewModel, onEdit = { showRecipe = false }, onClose = { showRecipe = false })
+    }
     if (removing) {
         ConfirmDialog(
             tr("Remover alimento?"), tr("{0} sai desta refeição.", tr(food.name)), tr("Remover"),

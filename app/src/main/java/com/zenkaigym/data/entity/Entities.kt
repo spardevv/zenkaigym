@@ -26,7 +26,9 @@ enum class FoodCategory(val pt: String, val kanji: String) {
     CARB("Carboidrato", "米"),
     VEGETABLE("Legume", "野"),
     SALAD("Salada", "菜"),
-    FRUIT("Fruta", "果");
+    FRUIT("Fruta", "果"),
+    /** Ingredientes de receita que não formam refeição sozinhos (óleo, cebola, molho, polvilho); a sugestão nunca os escolhe. */
+    OTHER("Outros", "他");
 
     val label: String get() = tr(pt)
 }
@@ -289,6 +291,45 @@ data class MealCheck(
 data class MealItem(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val mealId: Long,
+    val foodId: Long,
+    val grams: Int
+)
+
+/**
+ * Ficha técnica de uma receita. A receita aparece no cardápio como o alimento [foodId], cujos macros por 100 g
+ * o app recalcula a partir dos ingredientes e do peso pronto ([yieldGrams]); apagar esse alimento apaga a receita.
+ */
+@Entity(
+    tableName = "recipe",
+    foreignKeys = [ForeignKey(Food::class, ["id"], ["foodId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index(value = ["foodId"], unique = true)]
+)
+data class Recipe(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val foodId: Long,
+    /** Peso da receita pronta, em gramas (o cozimento muda o peso, então não é a soma dos ingredientes). */
+    val yieldGrams: Int,
+    /** Modo de preparo, um passo por linha. */
+    val steps: String = "",
+    /** Como guardar e esquentar. */
+    val storage: String = "",
+    /** Refeições em que a receita entra no cardápio "Com receitas" (nomes de [MealType] separados por vírgula). */
+    val mealTypes: String = "",
+    /** Chave da receita no catálogo do app; nula nas criadas pelo usuário. */
+    val catalogKey: String? = null
+)
+
+@Entity(
+    tableName = "recipe_ingredient",
+    foreignKeys = [
+        ForeignKey(Recipe::class, ["id"], ["recipeId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(Food::class, ["id"], ["foodId"], onDelete = ForeignKey.CASCADE)
+    ],
+    indices = [Index("recipeId"), Index("foodId")]
+)
+data class RecipeIngredient(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val recipeId: Long,
     val foodId: Long,
     val grams: Int
 )

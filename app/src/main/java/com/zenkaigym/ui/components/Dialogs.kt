@@ -59,6 +59,7 @@ import com.zenkaigym.ui.theme.Ao
 import com.zenkaigym.ui.theme.Daidai
 import com.zenkaigym.ui.theme.Ki
 import com.zenkaigym.ui.theme.Midori
+import com.zenkaigym.ui.theme.Sakura
 import com.zenkaigym.ui.theme.Sumi
 import com.zenkaigym.ui.theme.Zen
 
@@ -121,6 +122,7 @@ fun FoodCategory.accent(): Color = when (this) {
     FoodCategory.VEGETABLE -> Midori
     FoodCategory.SALAD -> Ao
     FoodCategory.FRUIT -> Daidai
+    FoodCategory.OTHER -> Sakura
 }
 
 fun FoodCategory.shortLabel() = if (this == FoodCategory.CARB) tr("Carbo") else label

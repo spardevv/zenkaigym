@@ -36,7 +36,7 @@ class DietUiTest {
 
     @Test fun abasDaDieta() {
         start()
-        listOf("Cardápio", "Meta", "Alimentos").forEach { rule.onNodeWithText(it).assertExists() }
+        listOf("Cardápio", "Meta", "Receitas", "Alimentos").forEach { rule.onNodeWithText(it).assertExists() }
     }
 
     @Test fun carrinhoAbreListaDeCompras() {
@@ -73,5 +73,20 @@ class DietUiTest {
         val depois = estados()
         assertEquals(1, depois.count { it == "Aberto" })
         assertNotEquals(antes, depois)
+    }
+
+    @Test fun receitaDoCatalogoEntraNasMinhasEAbreAFicha() {
+        start()
+        rule.onNodeWithText("Receitas").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("+ NOVA RECEITA").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Nenhuma receita ainda.").assertExists()
+        // A primeira receita do catálogo aparece logo abaixo das suas, sem rolar.
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Carne de panela de acém").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Carne de panela de acém").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("ADICIONAR ÀS MINHAS").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("ADICIONAR ÀS MINHAS").performClick()
+        // Depois de adicionar, a ficha da receita abre com o botão de pôr no cardápio.
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("PÔR NO CARDÁPIO").fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(1, app.db.recipeDao().let { kotlinx.coroutines.runBlocking { it.getRecipes() } }.size)
     }
 }

@@ -1,6 +1,8 @@
 package com.zenkaigym.ui
 
 import com.zenkaigym.domain.tr
+import com.zenkaigym.domain.DietMode
+import com.zenkaigym.data.CatalogRecipe
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.Dispatchers
 import com.zenkaigym.domain.windowsByDay
@@ -174,6 +176,7 @@ class ZenViewModel(
     val weights = repo.weights.eager(emptyList())
     val availability = repo.availability.eager(emptyList())
     val foods = repo.foods.eager(emptyList())
+    val recipes = repo.recipes.eager(emptyList())
     val exercises = repo.exercises.eager(emptyList())
 
     /** Histórico: exercícios com séries registradas e, de um deles, todo o registro. */
@@ -623,6 +626,30 @@ class ZenViewModel(
         working(tr("Salvando alimento…")) { repo.saveFood(food) }
         toast(tr("Alimento salvo."))
     }
+    // ---- Receitas ----
+
+    /** Salva a receita; [onSaved] recebe o id (para abrir o detalhe dela). */
+    fun saveRecipe(draft: ZenRepository.RecipeDraft, onSaved: (Long) -> Unit = {}) = launchSafe {
+        val id = working(tr("Salvando receita…")) { repo.saveRecipe(draft) }
+        toast(tr("Receita salva."))
+        onSaved(id)
+    }
+    fun deleteRecipe(recipeId: Long) = launchSafe {
+        working(tr("Removendo receita…")) { repo.deleteRecipe(recipeId) }
+        toast(tr("Receita removida."))
+    }
+    /** Põe a receita do catálogo nas suas (criando os alimentos que faltam); [onDone] recebe o id da receita. */
+    fun addCatalogRecipe(entry: CatalogRecipe, onDone: (Long) -> Unit = {}) = launchSafe {
+        val id = working(tr("Adicionando receita…")) { repo.installCatalogRecipe(entry) }
+        toast(tr("Receita adicionada às suas."))
+        onDone(id)
+    }
+    /** Coloca [grams] da receita (alimento [foodId]) na refeição [mealId] do cardápio. */
+    fun addRecipeToMeal(mealId: Long, foodId: Long, grams: Int) = launchSafe {
+        repo.addMealItem(mealId, foodId, grams)
+        toast(tr("Receita adicionada à refeição."))
+    }
+
     fun deleteFood(id: Long) = launchSafe {
         working(tr("Removendo alimento…")) { repo.deleteFood(id) }
         toast(tr("Alimento removido."))
@@ -712,7 +739,8 @@ class ZenViewModel(
                     "series.csv" to Csv.sets(data.sets, data.exercises),
                     "peso.csv" to Csv.weights(data.weights),
                     "refeicoes.csv" to Csv.meals(data.checks),
-                    "agua.csv" to Csv.water(data.water)
+                    "agua.csv" to Csv.water(data.water),
+                    "receitas.csv" to Csv.recipes(data.recipes)
                 )
                 repo.exportBackup(app, target, sheets)
             }.onFailure { Log.e("ZenViewModel", "Falha ao exportar", it) }.isSuccess
@@ -776,10 +804,11 @@ class ZenViewModel(
     fun generateDiet() = launchSafe {
         toast(working(tr("Montando dieta…")) { repo.generateDietProposal() } ?: tr("Nova sugestão de dieta pronta."))
     }
-    /** Cria o cardápio da semana, sugerido ou em branco, com o dia do lixo escolhido (se houver). */
-    fun createWeek(manual: Boolean, cheat: CheatDay?) = launchSafe {
+    /** Cria o cardápio da semana (sugerido, com receitas ou em branco), com o dia do lixo escolhido (se houver). */
+    fun createWeek(mode: DietMode, cheat: CheatDay?, catalog: Boolean = true) = launchSafe {
+        val manual = mode == DietMode.MANUAL
         val label = if (manual) tr("Preparando cardápio…") else tr("Montando cardápio da semana…")
-        val error = working(label) { repo.generateDietProposal(ZenRepository.WeekRequest(manual, cheat)) }
+        val error = working(label) { repo.generateDietProposal(ZenRepository.WeekRequest(mode, cheat, catalog)) }
         toast(error ?: if (manual) tr("Cardápio em branco pronto — adicione os alimentos de cada dia.") else tr("Cardápio da semana pronto — revise e aceite."))
     }
     fun ensureDietSuggestion() = launchSafe { repo.ensureDietSuggestion() }

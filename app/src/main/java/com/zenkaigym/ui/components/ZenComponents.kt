@@ -270,7 +270,10 @@ fun ZenField(
     modifier: Modifier = Modifier,
     keyboardType: KeyboardType = KeyboardType.Text,
     placeholder: String = "",
-    imeAction: ImeAction = ImeAction.Done
+    imeAction: ImeAction = ImeAction.Done,
+    /** Texto longo (ex.: modo de preparo): quebra linhas e começa com [minLines] de altura. */
+    singleLine: Boolean = true,
+    minLines: Int = 1
 ) {
     val p = Zen.p
     Column(modifier) {
@@ -279,7 +282,8 @@ fun ZenField(
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
-            singleLine = true,
+            singleLine = singleLine,
+            minLines = if (singleLine) 1 else minLines,
             textStyle = MaterialTheme.typography.bodyLarge.copy(color = p.ink),
             cursorBrush = SolidColor(Aka),
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction),

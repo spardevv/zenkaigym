@@ -22,6 +22,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.zenkaigym.data.entity.DietPlanFull
+import com.zenkaigym.data.entity.RecipeFull
+import com.zenkaigym.domain.RecipeMath
 import com.zenkaigym.domain.ShoppingEntry
 import com.zenkaigym.domain.ShoppingPlanner
 import com.zenkaigym.domain.tr
@@ -38,16 +40,22 @@ import com.zenkaigym.util.todayEpochDay
 
 /** Lista de compras do cardápio para os próximos dias, com opção de compartilhar ou copiar o texto. */
 @Composable
-fun ShoppingListDialog(plan: DietPlanFull, onClose: () -> Unit) {
+fun ShoppingListDialog(plan: DietPlanFull, recipes: List<RecipeFull> = emptyList(), onClose: () -> Unit) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     var days by remember { mutableIntStateOf(ShoppingPlanner.MONTH) }
     var copied by remember { mutableIntStateOf(0) }
 
     val today = remember { todayEpochDay() }
-    val entries = remember(plan) {
-        plan.meals.filter { it.meal.cheatKcal == null }
+    // Receitas do cardápio entram pelos ingredientes: é isso que se compra para cozinhar o lote.
+    val entries = remember(plan, recipes) {
+        val raw = plan.meals.filter { it.meal.cheatKcal == null }
             .flatMap { m -> m.items.map { ShoppingEntry(m.meal.dayOfWeek, it.food, it.item.grams) } }
+        RecipeMath.expandEntries(raw, recipes.associateBy { it.food.id })
+    }
+    val recipeCount = remember(plan, recipes) {
+        val ids = recipes.map { it.food.id }.toSet()
+        plan.meals.flatMap { m -> m.items.map { it.food.id } }.filter { it in ids }.toSet().size
     }
     val list = ShoppingPlanner.build(entries, dayOfWeekFromEpochDay(today), days)
     val period = tr("De {0} a {1}", formatEpochDay(today), formatEpochDay(today + days - 1))
@@ -80,6 +88,9 @@ fun ShoppingListDialog(plan: DietPlanFull, onClose: () -> Unit) {
         }
         Spacer(Modifier.height(8.dp))
         Text(tr("{0} · somando o cardápio de cada dia.", period), color = Zen.p.muted, style = MaterialTheme.typography.bodyMedium)
+        if (recipeCount > 0) {
+            Text(tr("Inclui os ingredientes de {0} receitas do cardápio.", recipeCount), color = Zen.p.muted, style = MaterialTheme.typography.bodyMedium)
+        }
 
         if (list.isEmpty) {
             Spacer(Modifier.height(12.dp))

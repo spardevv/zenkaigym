@@ -48,6 +48,7 @@ import com.zenkaigym.ui.components.accent
 import com.zenkaigym.ui.components.fmt
 import com.zenkaigym.ui.theme.Aka
 import com.zenkaigym.ui.theme.Ao
+import com.zenkaigym.ui.theme.Daidai
 import com.zenkaigym.ui.theme.Ki
 import com.zenkaigym.ui.theme.Midori
 import com.zenkaigym.ui.theme.Sakura
@@ -59,6 +60,10 @@ private enum class FoodsAction { RESET, CLEAR }
 @Composable
 fun FoodsTab(viewModel: ZenViewModel) {
     val foods by viewModel.foods.collectAsStateWithLifecycle()
+    val recipes by viewModel.recipes.collectAsStateWithLifecycle()
+    val recipeByFood = remember(recipes) { recipes.associateBy { it.food.id } }
+    var openRecipe by remember { mutableStateOf<Long?>(null) }
+    var editRecipe by remember { mutableStateOf<Long?>(null) }
     var creating by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Food?>(null) }
     var deleting by remember { mutableStateOf<Food?>(null) }
@@ -98,9 +103,10 @@ fun FoodsTab(viewModel: ZenViewModel) {
                 item(key = "title-${cat.name}") { SectionTitle(cat.label, accent = cat.accent(), modifier = Modifier.padding(top = 4.dp)) }
                 items(items, key = { it.id }) { food ->
                     // Alimento removido/adicionado: os vizinhos deslizam para ocupar o espaço.
-                    ZenCard(Modifier.animateItem().clickable { editing = food }, entranceIndex = -1) {
+                    val recipe = recipeByFood[food.id]
+                    ZenCard(Modifier.animateItem().clickable { if (recipe != null) openRecipe = recipe.recipe.id else editing = food }, entranceIndex = -1) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            KanjiBadge(cat.kanji, color = cat.accent(), size = 40.dp)
+                            KanjiBadge(if (recipe != null) "料" else cat.kanji, color = if (recipe != null) Daidai else cat.accent(), size = 40.dp)
                             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                                 Text(tr(food.name), style = MaterialTheme.typography.bodyLarge)
                                 Text(
@@ -153,6 +159,16 @@ fun FoodsTab(viewModel: ZenViewModel) {
             onSave = { viewModel.saveFood(it); editing = null },
             onDelete = { deleting = food }
         )
+    }
+    openRecipe?.let { id ->
+        val r = recipes.firstOrNull { it.recipe.id == id }
+        if (r == null) openRecipe = null
+        else RecipeDetailDialog(r, viewModel, onEdit = { editRecipe = id; openRecipe = null }, onClose = { openRecipe = null })
+    }
+    editRecipe?.let { id ->
+        val r = recipes.firstOrNull { it.recipe.id == id }
+        if (r == null) editRecipe = null
+        else RecipeEditorDialog(r, foods, recipes, viewModel, onSaved = { openRecipe = it }, onClose = { editRecipe = null })
     }
     deleting?.let { food ->
         ConfirmDialog(

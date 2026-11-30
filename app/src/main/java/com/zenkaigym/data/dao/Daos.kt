@@ -17,6 +17,9 @@ import com.zenkaigym.data.entity.MealExtra
 import com.zenkaigym.data.entity.MealItem
 import com.zenkaigym.data.entity.MealSlot
 import com.zenkaigym.data.entity.PlanStatus
+import com.zenkaigym.data.entity.Recipe
+import com.zenkaigym.data.entity.RecipeFull
+import com.zenkaigym.data.entity.RecipeIngredient
 import com.zenkaigym.data.entity.SetLog
 import com.zenkaigym.data.entity.UserProfile
 import com.zenkaigym.data.entity.WaterLog
@@ -281,6 +284,9 @@ interface DietDao {
     @Query("SELECT * FROM diet_plan ORDER BY id DESC LIMIT 1")
     suspend fun latestPlan(): DietPlan?
 
+    @Query("SELECT DISTINCT meal_item.foodId FROM meal_item JOIN meal ON meal.id = meal_item.mealId WHERE meal.planId = :planId")
+    suspend fun planFoodIds(planId: Long): List<Long>
+
     @Query("SELECT * FROM meal WHERE planId = :planId AND cheatKcal IS NOT NULL")
     suspend fun cheatMeals(planId: Long): List<Meal>
 
@@ -365,3 +371,37 @@ interface DietDao {
 data class DayCount(val epochDay: Long, val count: Int)
 
 data class DayVolume(val epochDay: Long, val volume: Double, val sets: Int)
+
+@Dao
+interface RecipeDao {
+    @Transaction
+    @Query("SELECT recipe.* FROM recipe JOIN food ON food.id = recipe.foodId ORDER BY food.name")
+    fun observeRecipes(): Flow<List<RecipeFull>>
+
+    @Transaction
+    @Query("SELECT recipe.* FROM recipe JOIN food ON food.id = recipe.foodId ORDER BY food.name")
+    suspend fun getRecipes(): List<RecipeFull>
+
+    @Transaction
+    @Query("SELECT * FROM recipe WHERE id = :id")
+    suspend fun getRecipe(id: Long): RecipeFull?
+
+    @Query("SELECT * FROM recipe WHERE catalogKey = :key LIMIT 1")
+    suspend fun byCatalogKey(key: String): Recipe?
+
+    /** Receitas que usam o alimento [foodId] como ingrediente. */
+    @Query("SELECT DISTINCT recipeId FROM recipe_ingredient WHERE foodId = :foodId")
+    suspend fun recipesUsing(foodId: Long): List<Long>
+
+    @Insert
+    suspend fun insert(recipe: Recipe): Long
+
+    @Update
+    suspend fun update(recipe: Recipe)
+
+    @Insert
+    suspend fun insertIngredients(list: List<RecipeIngredient>)
+
+    @Query("DELETE FROM recipe_ingredient WHERE recipeId = :recipeId")
+    suspend fun clearIngredients(recipeId: Long)
+}

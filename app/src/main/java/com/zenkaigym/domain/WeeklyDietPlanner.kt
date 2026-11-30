@@ -55,6 +55,9 @@ object CheatRules {
         (excess(goalKcal, allTypes, cheat).toDouble() / OTHER_DAYS).roundToInt()
 }
 
+/** Como o cardápio é montado: sugestão com alimentos soltos, com receitas como prato principal, ou em branco. */
+enum class DietMode { SUGGESTED, RECIPES, MANUAL }
+
 /** Monta os sete dias do cardápio, variando os alimentos de um dia para o outro. */
 object WeeklyDietPlanner {
     /** Cardápio em branco para o usuário montar à mão; o dia do lixo já vem marcado. */
@@ -70,7 +73,10 @@ object WeeklyDietPlanner {
         return WeeklySuggestion(days, CheatRules.compensationPerDay(target.kcal, ordered, cheatMeals), emptyList())
     }
 
-    fun plan(target: NutritionTarget, foods: List<Food>, types: List<MealType>, cheat: CheatDay?): WeeklySuggestion {
+    fun plan(
+        target: NutritionTarget, foods: List<Food>, types: List<MealType>, cheat: CheatDay?,
+        recipes: List<RecipePick> = emptyList()
+    ): WeeklySuggestion {
         val ordered = types.distinct().sortedBy { it.ordinal }
         val cheatMeals = CheatRules.clamp(target.kcal, cheat?.meals.orEmpty().filter { it.type in ordered })
         val cheatDay = cheat?.dayOfWeek?.takeIf { cheatMeals.isNotEmpty() }
@@ -90,7 +96,7 @@ object WeeklyDietPlanner {
                 else -> NutritionCalculator.fromKcalAndProtein(target.kcal - compensation, target.protein)
             }
             val suggestion = if (dietTypes.isEmpty()) DietSuggestion(emptyList(), emptyList())
-            else DietPlanner.plan(dayTarget, foods, dietTypes, used)
+            else DietPlanner.plan(dayTarget, foods, dietTypes, used, recipes)
             suggestion.warnings.filter { it !in warnings }.forEach { warnings += it }
             PlannedDietDay(dow, suggestion.meals, dayCheat)
         }

@@ -30,7 +30,7 @@ import java.util.zip.ZipOutputStream
  */
 object Backup {
     /** Versão do esquema do banco deste app; arquivos de versão maior vêm de um app mais novo e são recusados. */
-    private const val MAX_VERSION = 10 // manter igual a AppDatabase.version
+    private const val MAX_VERSION = 11 // manter igual a AppDatabase.version
     private const val DB_NAME = "zenkaigym.db"
     /** Cópia temporária do arquivo escolhido, aberta à parte enquanto os dados são copiados. */
     private const val STAGING_NAME = "zenkaigym-import.db"
@@ -41,7 +41,7 @@ object Backup {
      * A limpeza segue a ordem inversa. Uma tabela nova no banco precisa entrar aqui.
      */
     private val TABLES = listOf(
-        "user_profile", "weight_entry", "availability", "food", "exercise",
+        "user_profile", "weight_entry", "availability", "food", "recipe", "recipe_ingredient", "exercise",
         "workout_plan", "workout_day", "workout_item",
         "diet_plan", "meal", "meal_item", "meal_slot", "meal_check",
         "workout_log", "set_log", "workout_swap", "meal_extra", "water_log"

@@ -31,6 +31,19 @@ data class MealFull(
     val items: List<MealItemFull>
 )
 
+data class RecipeIngredientFull(
+    @Embedded val ingredient: RecipeIngredient,
+    @Relation(parentColumn = "foodId", entityColumn = "id") val food: Food
+)
+
+/** Receita com o alimento que a representa no cardápio e os ingredientes. */
+data class RecipeFull(
+    @Embedded val recipe: Recipe,
+    @Relation(parentColumn = "foodId", entityColumn = "id") val food: Food,
+    @Relation(entity = RecipeIngredient::class, parentColumn = "id", entityColumn = "recipeId")
+    val ingredients: List<RecipeIngredientFull>
+)
+
 data class DietPlanFull(
     @Embedded val plan: DietPlan,
     @Relation(entity = Meal::class, parentColumn = "id", entityColumn = "planId")

@@ -72,6 +72,15 @@ object Csv {
             }
         )
 
+    /** Uma linha por ingrediente: receita, peso pronto, ingrediente e gramas no lote. */
+    fun recipes(recipes: List<com.zenkaigym.data.entity.RecipeFull>): String =
+        table(
+            listOf(tr("receita"), tr("peso pronto (g)"), tr("ingrediente"), tr("gramas")),
+            recipes.sortedBy { tr(it.food.name).lowercase() }.flatMap { r ->
+                r.ingredients.map { listOf(tr(r.food.name), r.recipe.yieldGrams, tr(it.food.name), it.ingredient.grams) }
+            }
+        )
+
     fun water(logs: List<WaterLog>): String =
         table(listOf(tr("data"), tr("água (ml)")), logs.sortedBy { it.epochDay }.map { listOf(date(it.epochDay), it.ml) })
 }

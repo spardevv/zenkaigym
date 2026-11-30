@@ -1040,17 +1040,91 @@ object Translations {
         "Exportar · Importar", "Export · Import", "エクスポート · インポート",
         "Sobre", "About", "このアプリについて",
         "Verificar", "Check", "確認",
+
+        // ---- Receitas
+        "Ver receita", "View recipe", "レシピを見る",
+        "Adicione receitas primeiro.", "Add recipes first.", "先にレシピを追加してください。",
+        "receita", "recipe", "レシピ",
+        "peso pronto (g)", "cooked weight (g)", "完成重量 (g)",
+        "ingrediente", "ingredient", "材料",
+        "gramas", "grams", "グラム",
+        "Sem receitas para {0}: usei alimentos soltos.", "No recipes for {0}: used single foods.", "{0}のレシピがないため、単品の食品を使いました。",
+        "Com receitas", "With recipes", "レシピで",
+        "Almoço e jantar viram marmitas: uma receita com arroz ou macarrão e feijão. No café e nos lanches, uma receita com fruta.", "Lunch and dinner become meal-prep boxes: a recipe with rice or pasta and beans. Breakfast and snacks get a recipe with fruit.", "昼食と夕食は作り置き弁当に:レシピにご飯かパスタと豆を添えます。朝食と間食はレシピとフルーツです。",
+        "Minhas + catálogo", "Mine + catalog", "自分の + カタログ",
+        "Só as minhas", "Only mine", "自分のだけ",
+        "As receitas do catálogo entram nas suas, com os alimentos que faltarem.", "Catalog recipes are added to yours, along with any missing foods.", "カタログのレシピを、足りない食品と一緒にあなたのレシピに追加します。",
+        "Usa só as receitas que você já salvou.", "Uses only the recipes you have saved.", "保存済みのレシピだけを使います。",
+        "+ Nova receita", "+ New recipe", "+ 新しいレシピ",
+        "Minhas receitas", "My recipes", "マイレシピ",
+        "Nenhuma receita ainda.", "No recipes yet.", "レシピはまだありません。",
+        "Crie a sua com os seus alimentos ou adicione uma do catálogo abaixo. No cardápio \"Com receitas\", o app usa as suas e as do catálogo.", "Create one with your foods or add one from the catalog below. In the \"With recipes\" menu, the app uses yours and the catalog's.", "自分の食品で作るか、下のカタログから追加しましょう。「レシピで」の献立では、自分のレシピとカタログのレシピを使います。",
+        "Catálogo", "Catalog", "カタログ",
+        "faltam {0} alimentos", "{0} foods missing", "食品が{0}個足りません",
+        "você tem tudo", "you have everything", "材料はそろっています",
+        "1 {0} ({1} g)", "1 {0} ({1} g)", "1{0} ({1} g)",
+        "100 g", "100 g", "100 g",
+        "Modo de preparo", "Directions", "作り方",
+        "Guardar e esquentar", "Storing and reheating", "保存と温め直し",
+        "Pôr no cardápio", "Add to menu", "献立に入れる",
+        "Editar", "Edit", "編集",
+        "Porção: {0}", "Serving: {0}", "1食分: {0}",
+        "Rende {0} g ({1} porções) · 100 g: {2} kcal", "Makes {0} g ({1} servings) · 100 g: {2} kcal", "完成量{0} g ({1}食分) · 100 g: {2} kcal",
+        "Ingredientes", "Ingredients", "材料",
+        "Apagar receita?", "Delete recipe?", "レシピを削除しますか?",
+        "{0} sai das suas receitas e das refeições do cardápio que a usam.", "{0} leaves your recipes and the menu meals that use it.", "{0}をマイレシピと、それを使う献立の食事から削除します。",
+        "Monte um cardápio primeiro, na aba Cardápio.", "Build a menu first, in the Meal plan tab.", "先に献立タブで献立を作ってください。",
+        "combina com esta receita", "fits this recipe", "このレシピに合う食事",
+        "Adicionar às minhas", "Add to mine", "マイレシピに追加",
+        "Ingredientes (lote de {0} g pronto)", "Ingredients (batch of {0} g cooked)", "材料 (完成量{0} gの分量)",
+        "novo na sua lista de alimentos", "new in your food list", "食品リストに新しく追加",
+        "Nova receita", "New recipe", "新しいレシピ",
+        "Editar receita", "Edit recipe", "レシピを編集",
+        "Dê um nome à receita.", "Give the recipe a name.", "レシピに名前をつけてください。",
+        "Adicione ao menos um ingrediente.", "Add at least one ingredient.", "材料を1つ以上追加してください。",
+        "Peso pronto inválido (50–20000 g).", "Invalid cooked weight (50–20000 g).", "完成重量が正しくありません (50〜20000 g)。",
+        "Escolha ao menos uma refeição.", "Choose at least one meal.", "食事を1つ以上選んでください。",
+        "ex.: Frango cremoso", "e.g. Creamy chicken", "例: クリーミーチキン",
+        "Tipo", "Type", "種類",
+        "Nenhum ingrediente ainda.", "No ingredients yet.", "材料はまだありません。",
+        "Tirar", "Remove", "外す",
+        "+ Ingrediente", "+ Ingredient", "+ 材料",
+        "Rendimento", "Yield", "でき上がり",
+        "Peso pronto (g)", "Cooked weight (g)", "完成重量 (g)",
+        "Pese a panela pronta (sem a panela). Vazio = soma dos ingredientes ({0} g).", "Weigh the finished batch (without the pot). Empty = sum of ingredients ({0} g).", "でき上がりを鍋を除いて量ります。空欄なら材料の合計 ({0} g)。",
+        "ex.: fatia, pote", "e.g. slice, jar", "例: 切れ、容器",
+        "ex.: 180", "e.g. 180", "例: 180",
+        "100 g: {0}", "100 g: {0}", "100 g: {0}",
+        "Um passo por linha", "One step per line", "1行に1ステップ",
+        "Escolher ingrediente", "Choose ingredient", "材料を選ぶ",
+        "Inclui os ingredientes de {0} receitas do cardápio.", "Includes the ingredients of {0} recipes on the menu.", "献立にある{0}品のレシピの材料を含みます。",
+        "Salvando receita…", "Saving recipe…", "レシピを保存中…",
+        "Receita salva.", "Recipe saved.", "レシピを保存しました。",
+        "Removendo receita…", "Removing recipe…", "レシピを削除中…",
+        "Receita removida.", "Recipe removed.", "レシピを削除しました。",
+        "Adicionando receita…", "Adding recipe…", "レシピを追加中…",
+        "Receita adicionada às suas.", "Recipe added to yours.", "マイレシピに追加しました。",
+        "Receita adicionada à refeição.", "Recipe added to the meal.", "食事にレシピを追加しました。",
+        "Receitas", "Recipes", "レシピ",
+        "Todas", "All", "すべて",
+        "Café", "Breakfast", "朝食",
+        "Marmita", "Meal prep", "作り置き",
+        "Lanche", "Snack", "間食",
+        "L. manhã", "AM snack", "午前の間食",
+        "L. tarde", "PM snack", "午後の間食",
     )
 
     val en: Map<String, String> = build(1)
     val ja: Map<String, String> = build(2)
 
     private fun build(column: Int): Map<String, String> {
-        val map = HashMap<String, String>(table.size / 3 * 2)
-        var i = 0
-        while (i + 2 < table.size) {
-            map[table[i]] = table[i + column]
-            i += 3
+        val map = HashMap<String, String>((table.size + RecipeTexts.table.size) / 3 * 2)
+        for (source in listOf(table, RecipeTexts.table)) {
+            var i = 0
+            while (i + 2 < source.size) {
+                map[source[i]] = source[i + column]
+                i += 3
+            }
         }
         return map
     }

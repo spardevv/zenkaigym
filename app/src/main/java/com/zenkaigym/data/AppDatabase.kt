@@ -9,6 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.zenkaigym.data.dao.DietDao
 import com.zenkaigym.data.dao.FoodDao
 import com.zenkaigym.data.dao.ProfileDao
+import com.zenkaigym.data.dao.RecipeDao
 import com.zenkaigym.data.dao.WorkoutDao
 import com.zenkaigym.data.entity.Availability
 import com.zenkaigym.data.entity.DietPlan
@@ -22,6 +23,8 @@ import com.zenkaigym.data.entity.MealCheck
 import com.zenkaigym.data.entity.MealExtra
 import com.zenkaigym.data.entity.MealItem
 import com.zenkaigym.data.entity.MealSlot
+import com.zenkaigym.data.entity.Recipe
+import com.zenkaigym.data.entity.RecipeIngredient
 import com.zenkaigym.data.entity.SetLog
 import com.zenkaigym.data.entity.UserProfile
 import com.zenkaigym.data.entity.WaterLog
@@ -37,9 +40,10 @@ import com.zenkaigym.data.entity.WorkoutSwap
         UserProfile::class, WeightEntry::class, Availability::class, Food::class,
         Exercise::class, WorkoutPlan::class, WorkoutDay::class, WorkoutItem::class,
         DietPlan::class, Meal::class, MealItem::class, MealSlot::class, MealCheck::class,
-        WorkoutLog::class, SetLog::class, WorkoutSwap::class, MealExtra::class, WaterLog::class
+        WorkoutLog::class, SetLog::class, WorkoutSwap::class, MealExtra::class, WaterLog::class,
+        Recipe::class, RecipeIngredient::class
     ],
-    version = 10,
+    version = 11,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -47,6 +51,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun foodDao(): FoodDao
     abstract fun workoutDao(): WorkoutDao
     abstract fun dietDao(): DietDao
+    abstract fun recipeDao(): RecipeDao
 
     companion object {
         /** v2: janela de horário por dia (fim do treino). */
@@ -159,6 +164,17 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v11: receitas (ficha técnica ligada a um alimento) e seus ingredientes. */
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `recipe` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `foodId` INTEGER NOT NULL, `yieldGrams` INTEGER NOT NULL, `steps` TEXT NOT NULL, `storage` TEXT NOT NULL, `mealTypes` TEXT NOT NULL, `catalogKey` TEXT, FOREIGN KEY(`foodId`) REFERENCES `food`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_recipe_foodId` ON `recipe` (`foodId`)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `recipe_ingredient` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `recipeId` INTEGER NOT NULL, `foodId` INTEGER NOT NULL, `grams` INTEGER NOT NULL, FOREIGN KEY(`recipeId`) REFERENCES `recipe`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`foodId`) REFERENCES `food`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_recipe_ingredient_recipeId` ON `recipe_ingredient` (`recipeId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_recipe_ingredient_foodId` ON `recipe_ingredient` (`foodId`)")
+            }
+        }
+
         /** Põe os exercícios do catálogo no grupo, tipo e equipamento atuais e insere os que ainda não existem. */
         private fun syncCatalog(db: SupportSQLiteDatabase) {
             ExerciseCatalog.entries.forEach {
@@ -177,7 +193,7 @@ abstract class AppDatabase : RoomDatabase() {
         /** Abre (ou cria) o banco [name] com todas as migrações; usado também para ler um backup antes de importar. */
         fun open(context: Context, name: String): AppDatabase =
             Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, name)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
                 .addCallback(object : Callback() {
                     // Antes de qualquer leitura: um valor fora dos enums derrubaria o app a cada abertura.
                     override fun onOpen(db: SupportSQLiteDatabase) = repairCatalog(db)

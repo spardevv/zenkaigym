@@ -9,9 +9,15 @@ import com.zenkaigym.data.AppDatabase
 import com.zenkaigym.data.Backup
 import com.zenkaigym.data.ExerciseCatalog
 import com.zenkaigym.data.FoodExamples
+import com.zenkaigym.data.CatalogRecipe
+import com.zenkaigym.data.RecipeCatalog
 import com.zenkaigym.data.entity.Availability
 import com.zenkaigym.data.entity.DietPlan
 import com.zenkaigym.data.entity.Food
+import com.zenkaigym.data.entity.FoodCategory
+import com.zenkaigym.data.entity.Recipe
+import com.zenkaigym.data.entity.RecipeFull
+import com.zenkaigym.data.entity.RecipeIngredient
 import com.zenkaigym.data.entity.Exercise
 import com.zenkaigym.data.entity.Meal
 import com.zenkaigym.data.entity.MealCheck
@@ -32,6 +38,8 @@ import com.zenkaigym.data.entity.WorkoutPlan
 import com.zenkaigym.data.entity.WorkoutSwap
 import com.zenkaigym.domain.CheatDay
 import com.zenkaigym.domain.CheatMeal
+import com.zenkaigym.domain.DietMode
+import com.zenkaigym.domain.RecipeMath
 import com.zenkaigym.domain.MealSchedule
 import com.zenkaigym.domain.WeeklyDietPlanner
 import com.zenkaigym.domain.WeeklySuggestion
@@ -57,11 +65,13 @@ class ZenRepository(
     private val foodDao = db.foodDao()
     private val workoutDao = db.workoutDao()
     private val dietDao = db.dietDao()
+    private val recipeDao = db.recipeDao()
 
     val profile = profileDao.observeProfile()
     val weights = profileDao.observeWeights()
     val availability = profileDao.observeAvailability()
     val foods = foodDao.observeFoods()
+    val recipes = recipeDao.observeRecipes()
     val exercises = workoutDao.observeExercises()
     val loggedExercises = workoutDao.observeLoggedExercises()
     fun setsOf(exerciseId: Long) = workoutDao.observeSetsOf(exerciseId)
@@ -242,10 +252,112 @@ class ZenRepository(
     // ---- Alimentos ----
 
     suspend fun saveFood(food: Food) {
-        if (food.id == 0L) foodDao.insert(food) else foodDao.update(food)
+        db.withTransaction {
+            if (food.id == 0L) foodDao.insert(food)
+            else {
+                foodDao.update(food)
+                // Receitas que usam o alimento (e ele mesmo, se for uma receita) recalculam os macros.
+                recalcRecipes(recipeDao.recipesUsing(food.id) + listOfNotNull(recipeIdOfFood(food.id)))
+            }
+        }
     }
 
-    suspend fun deleteFood(id: Long) = foodDao.delete(id)
+    suspend fun deleteFood(id: Long) {
+        db.withTransaction {
+            val affected = recipeDao.recipesUsing(id)
+            foodDao.delete(id)
+            recalcRecipes(affected)
+        }
+    }
+
+    // ---- Receitas ----
+
+    /** O que o editor de receita entrega. [ingredients] = (alimento, gramas). */
+    data class RecipeDraft(
+        val recipeId: Long = 0,
+        val name: String,
+        val category: FoodCategory,
+        val unitLabel: String?,
+        val unitGrams: Double?,
+        val yieldGrams: Int,
+        val steps: String,
+        val storage: String,
+        val mealTypes: Set<MealType>,
+        val ingredients: List<Pair<Long, Int>>,
+        val catalogKey: String? = null,
+        /** Alimento já cadastrado que passa a ser esta receita (o catálogo reaproveita um alimento com o mesmo nome). */
+        val reuseFoodId: Long? = null
+    )
+
+    private suspend fun recipeIdOfFood(foodId: Long): Long? = recipeDao.getRecipes().firstOrNull { it.food.id == foodId }?.recipe?.id
+
+    /** Salva a receita e o alimento que a representa, com os macros recalculados. Devolve o id da receita. */
+    suspend fun saveRecipe(draft: RecipeDraft): Long = db.withTransaction {
+        val foods = foodDao.getFoods().associateBy { it.id }
+        val recipeFoods = recipeDao.getRecipes().map { it.food.id }.toSet()
+        val existing = if (draft.recipeId != 0L) recipeDao.getRecipe(draft.recipeId) else null
+        // Receita não entra como ingrediente de receita.
+        val ingredients = draft.ingredients.filter { (id, g) -> id in foods && id !in recipeFoods && g > 0 }
+        val base = existing?.food ?: draft.reuseFoodId?.let { foods[it] }
+            ?: Food(name = draft.name, category = draft.category, kcalPer100 = 0.0, proteinPer100 = 0.0, carbsPer100 = 0.0, fatPer100 = 0.0)
+        val food = RecipeMath.toFood(
+            base.copy(name = draft.name.trim(), category = draft.category, unitLabel = draft.unitLabel, unitGrams = draft.unitGrams),
+            ingredients.map { (id, g) -> foods.getValue(id) to g }, draft.yieldGrams
+        )
+        val foodId = if (food.id == 0L) foodDao.insert(food) else { foodDao.update(food); food.id }
+        val recipe = Recipe(
+            id = existing?.recipe?.id ?: 0, foodId = foodId, yieldGrams = draft.yieldGrams,
+            steps = draft.steps.trim(), storage = draft.storage.trim(), mealTypes = RecipeMath.encodeMeals(draft.mealTypes),
+            catalogKey = existing?.recipe?.catalogKey ?: draft.catalogKey
+        )
+        val id = if (recipe.id == 0L) recipeDao.insert(recipe) else { recipeDao.update(recipe); recipe.id }
+        recipeDao.clearIngredients(id)
+        recipeDao.insertIngredients(ingredients.map { (fid, g) -> RecipeIngredient(recipeId = id, foodId = fid, grams = g) })
+        id
+    }
+
+    /** Apaga a receita, o alimento dela e os itens de cardápio que a usavam. */
+    suspend fun deleteRecipe(recipeId: Long) {
+        val recipe = recipeDao.getRecipe(recipeId) ?: return
+        foodDao.delete(recipe.food.id)
+    }
+
+    private suspend fun recalcRecipes(ids: Collection<Long>) {
+        ids.distinct().forEach { id ->
+            val r = recipeDao.getRecipe(id) ?: return@forEach
+            foodDao.update(RecipeMath.toFood(r.food, r.ingredients.map { it.food to it.ingredient.grams }, r.recipe.yieldGrams))
+        }
+    }
+
+    /**
+     * Põe uma receita do catálogo no banco: cria os ingredientes que faltam (pelo nome) e reaproveita um alimento
+     * com o mesmo nome da receita, se houver. Não duplica: devolve a receita já instalada.
+     */
+    suspend fun installCatalogRecipe(entry: CatalogRecipe): Long = db.withTransaction {
+        recipeDao.byCatalogKey(entry.key)?.let { return@withTransaction it.id }
+        val recipeFoods = recipeDao.getRecipes().map { it.food.id }.toSet()
+        val byName = foodDao.getFoods().filter { it.id !in recipeFoods }.associateBy { it.name }.toMutableMap()
+        val ingredients = entry.ingredients.map { ing ->
+            val food = byName[ing.food] ?: run {
+                val ref = checkNotNull(RecipeCatalog.ingredient(ing.food)) { "Ingrediente sem cadastro: ${ing.food}" }
+                ref.copy(id = foodDao.insert(ref)).also { byName[it.name] = it }
+            }
+            food.id to ing.grams
+        }
+        saveRecipe(
+            RecipeDraft(
+                name = entry.name, category = entry.category, unitLabel = entry.unit?.first, unitGrams = entry.unit?.second,
+                yieldGrams = entry.yieldGrams, steps = entry.steps.joinToString("\n"), storage = entry.storage,
+                mealTypes = entry.meals, ingredients = ingredients, catalogKey = entry.key,
+                reuseFoodId = byName[entry.name]?.id
+            )
+        )
+    }
+
+    /** Instala as receitas do catálogo que ainda não estão no banco. */
+    suspend fun installCatalog() {
+        RecipeCatalog.all.forEach { installCatalogRecipe(it) }
+    }
 
     suspend fun deleteAllFoods() = foodDao.deleteAll()
 
@@ -355,8 +467,19 @@ class ZenRepository(
         return engine.nutritionTarget(profile, profileDao.getAvailability().count { it.available })
     }
 
-    /** Como montar o cardápio da semana: sugerido pelo app ou em branco, com ou sem dia do lixo. */
-    data class WeekRequest(val manual: Boolean = false, val cheat: CheatDay? = null)
+    /**
+     * Como montar o cardápio da semana: sugerido, com receitas ou em branco, com ou sem dia do lixo.
+     * [catalog]: no modo com receitas, instala antes as receitas do catálogo que faltam.
+     */
+    data class WeekRequest(val mode: DietMode = DietMode.SUGGESTED, val cheat: CheatDay? = null, val catalog: Boolean = true)
+
+    /** O plano mais recente foi montado com receitas? Remontar a dieta (ex.: mudou o nº de refeições) mantém o modo. */
+    private suspend fun currentMode(): DietMode {
+        val plan = dietDao.latestPlan() ?: return DietMode.SUGGESTED
+        val recipeFoods = recipeDao.getRecipes().map { it.food.id }.toSet()
+        if (recipeFoods.isEmpty()) return DietMode.SUGGESTED
+        return if (dietDao.planFoodIds(plan.id).any { it in recipeFoods }) DietMode.RECIPES else DietMode.SUGGESTED
+    }
 
     /** Dia do lixo do plano mais recente, para que remontar a dieta não o perca. */
     private suspend fun currentCheat(): CheatDay? {
@@ -373,16 +496,25 @@ class ZenRepository(
      */
     suspend fun generateDietProposal(request: WeekRequest? = null): String? {
         val profile = profileDao.getProfile() ?: return tr("Preencha seu perfil primeiro.")
-        val foods = foodDao.getFoods()
-        if (foods.isEmpty() && request?.manual != true) return tr("Cadastre seus alimentos primeiro.")
+        val mode = request?.mode ?: currentMode()
+        if (mode == DietMode.RECIPES && request?.catalog == true) installCatalog()
+        val allFoods = foodDao.getFoods()
+        val recipes = recipeDao.getRecipes()
+        val recipeFoods = recipes.map { it.food.id }.toSet()
+        // Fora do modo com receitas, as receitas não entram na sugestão (ela usa só alimentos soltos).
+        val foods = allFoods.filter { it.id !in recipeFoods }
+        if (foods.isEmpty() && mode != DietMode.MANUAL) return tr("Cadastre seus alimentos primeiro.")
         val target = effectiveTarget(profile)
         val slots = dietDao.getSlots().ifEmpty { MealSchedule.build(4) }
         val types = slots.map { it.type }.distinct().sortedBy { it.ordinal }
         val cheat = if (request != null) request.cheat else currentCheat()
-        val week: WeeklySuggestion = if (request?.manual == true) {
+        val week: WeeklySuggestion = if (mode == DietMode.MANUAL) {
             WeeklyDietPlanner.blank(target, types, cheat)
         } else {
-            val suggestion = engine.weeklyDietPlan(target, foods, types, cheat)
+            val suggestion = if (mode == DietMode.RECIPES) {
+                if (recipes.isEmpty()) return tr("Adicione receitas primeiro.")
+                engine.weeklyDietPlan(target, allFoods, types, cheat, recipes.map(RecipeMath::pick))
+            } else engine.weeklyDietPlan(target, foods, types, cheat)
             if (suggestion.days.all { day -> day.meals.all { it.items.isEmpty() } && day.cheat.isEmpty() }) {
                 return suggestion.warnings.firstOrNull() ?: tr("Não foi possível montar a dieta.")
             }
@@ -489,11 +621,12 @@ class ZenRepository(
 
     class ExportData(
         val sets: List<SetLog>, val exercises: List<Exercise>, val weights: List<WeightEntry>,
-        val checks: List<MealCheck>, val water: List<WaterLog>
+        val checks: List<MealCheck>, val water: List<WaterLog>, val recipes: List<RecipeFull> = emptyList()
     )
 
     suspend fun exportData(): ExportData = ExportData(
-        workoutDao.allSetsForExport(), workoutDao.exercises(), profileDao.getWeights(), dietDao.allChecks(), dietDao.allWater()
+        workoutDao.allSetsForExport(), workoutDao.exercises(), profileDao.getWeights(), dietDao.allChecks(), dietDao.allWater(),
+        recipeDao.getRecipes()
     )
 
     suspend fun setWorkoutDone(epochDay: Long, done: Boolean) {
