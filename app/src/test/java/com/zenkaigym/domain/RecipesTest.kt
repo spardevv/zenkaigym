@@ -182,6 +182,26 @@ class RecipesTest {
     }
 
     @Test
+    fun cafeComReceitaNaoDobraAReceitaEUsaUmCarboidrato() {
+        // Com 3.300 kcal em 3 refeições o café tem ~1.000 kcal: a receita fica com uns 3/4 e um pão ou aveia completa.
+        val k = Kitchen()
+        val byId = k.byId
+        val recipeIds = k.picks.map { it.foodId }.toSet()
+        val week = WeeklyDietPlanner.plan(target, k.foods, three, null, k.picks)
+        week.days.forEach { day ->
+            val items = day.meals.first { it.type == MealType.BREAKFAST }.items
+            val total = items.sumOf { byId.getValue(it.foodId).kcalPer100 * it.grams / 100 }
+            val recipeItem = items.first { it.foodId in recipeIds }
+            val recipe = byId.getValue(recipeItem.foodId)
+            val recipeKcal = recipe.kcalPer100 * recipeItem.grams / 100
+            assertTrue("dia ${day.dayOfWeek}: ${recipe.name} ${recipeItem.grams} g é ${(recipeKcal / total * 100).toInt()}% do café", recipeKcal / total <= 0.85)
+            val unit = Portions.unitGrams(recipe)
+            if (unit != null && unit >= 300) assertTrue("${recipe.name}: ${recipeItem.grams} g", recipeItem.grams <= unit)
+            assertTrue("dia ${day.dayOfWeek}: café sem carboidrato", items.any { byId.getValue(it.foodId).category == FoodCategory.CARB && it.foodId !in recipeIds })
+        }
+    }
+
+    @Test
     fun semReceitaParaARefeicaoUsaAlimentosSoltosEAvisa() {
         val k = Kitchen()
         val onlyLunch = k.picks.filter { MealType.LUNCH in it.mealTypes }.map { it.copy(mealTypes = setOf(MealType.LUNCH)) }

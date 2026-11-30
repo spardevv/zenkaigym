@@ -129,8 +129,9 @@ object DietPlanner {
                     byId.getValue(recipe.foodId).let { picked[role] = it; chosen += it.id }
                     continue
                 }
-                // Lanches usam carboidrato só quando não há fruta; o mesmo vale para o café com receita.
-                val snack = type == MealType.SNACK_AM || type == MealType.SNACK_PM || (recipe != null && !main)
+                // Lanches usam carboidrato só quando não há fruta. O café com receita fica com os três:
+                // receita, fruta e um carboidrato (pão, aveia...) que completa as calorias sem dobrar a receita.
+                val snack = type == MealType.SNACK_AM || type == MealType.SNACK_PM
                 if (role == Role.CARB && snack && Role.FRUIT in picked) continue
                 val accept: (Food) -> Boolean = when {
                     role == Role.LEGUME -> { f -> isLegume(f) }
@@ -182,8 +183,12 @@ object DietPlanner {
                     val perGram = f.proteinPer100 / 100
                     val raw = if (perGram > 0) proteinNeeded * weights.getValue(role) / perGram else 100.0
                     val g = when {
-                        // Café e lanches com receita: ela é quase a refeição inteira, então segue as calorias que faltam.
-                        f.id in recipeIds && (!main || recipe?.hasStaple == true) && f.kcalPer100 > 0 ->
+                        // Café e lanches com receita: segue as calorias que faltam, até cerca de uma porção;
+                        // o carboidrato da refeição completa o resto.
+                        f.id in recipeIds && !main && f.kcalPer100 > 0 ->
+                            (needKcal / (f.kcalPer100 / 100)).coerceIn(minRecipe(f), maxSnackRecipe(f))
+                        // Prato que já traz arroz/macarrão (arroz de forno): ele é a refeição inteira.
+                        f.id in recipeIds && recipe?.hasStaple == true && f.kcalPer100 > 0 ->
                             (needKcal / (f.kcalPer100 / 100)).coerceIn(minRecipe(f), 700.0)
                         f.id in recipeIds -> raw.coerceIn(minRecipe(f), maxRecipe(f, mealKcal))
                         else -> raw.coerceIn(minProtein(f), maxProtein(f, mealKcal))
@@ -191,8 +196,9 @@ object DietPlanner {
                     proteinG[role] = g
                     proteinKcal += f.kcalPer100 * g / 100
                 }
-                // Com carboidrato na refeição, a proteína não pode ocupar todas as calorias dela.
-                val budget = 0.55 * needKcal
+                // Com carboidrato na refeição, a proteína não pode ocupar todas as calorias dela
+                // (no café e nos lanches com receita, a receita fica com até 3/4).
+                val budget = (if (recipe != null && !main) 0.75 else 0.55) * needKcal
                 if (carb != null && proteinKcal > budget && proteinKcal > 0) {
                     val factor = budget / proteinKcal
                     proteinKcal = 0.0
@@ -218,7 +224,8 @@ object DietPlanner {
             }
             PlannedMeal(type.pt, type, items)
         }
-        return DietSuggestion(snapToUnits(balanceCarbs(meals, byId, target, recipeIds), byId), warnings)
+        // Receitas em unidades inteiras antes do ajuste final, para o carboidrato compensar o arredondamento delas.
+        return DietSuggestion(snapToUnits(balanceCarbs(snapToUnits(meals, byId), byId, target, recipeIds), byId), warnings)
     }
 
     /** Alimentos com medida caseira (ovo, fatia, fruta) entram em unidades inteiras. */
@@ -229,6 +236,9 @@ object DietPlanner {
 
     /** Receita: no mínimo uma unidade (ou 100 g) e no máximo 70% das calorias da refeição (até 700 g). */
     private fun minRecipe(f: Food) = Portions.unitGrams(f) ?: 100.0
+
+    /** Café e lanches: até 350 g de receita, ou uma unidade quando ela é maior (um pote, um copo). */
+    private fun maxSnackRecipe(f: Food) = maxOf(Portions.unitGrams(f) ?: 0.0, 350.0)
 
     private fun maxRecipe(f: Food, mealKcal: Double): Double {
         val byKcal = if (f.kcalPer100 > 0) 0.7 * mealKcal / f.kcalPer100 * 100 else 400.0
