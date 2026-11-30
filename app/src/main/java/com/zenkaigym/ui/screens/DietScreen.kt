@@ -61,6 +61,7 @@ import com.zenkaigym.domain.CheatMeal
 import com.zenkaigym.domain.CheatRules
 import com.zenkaigym.domain.DietPlanner
 import com.zenkaigym.domain.Portions
+import com.zenkaigym.util.WEEK_DAYS_LONG
 import com.zenkaigym.util.WEEK_DAYS_SHORT
 import com.zenkaigym.util.todayDayOfWeek
 import androidx.compose.runtime.mutableStateMapOf
@@ -93,7 +94,6 @@ import com.zenkaigym.ui.theme.Sakura
 import com.zenkaigym.ui.theme.Zen
 import kotlin.math.roundToInt
 
-private val WEEK_DAYS_LONG: List<String> get() = listOf(tr("Segunda"), tr("Terça"), tr("Quarta"), tr("Quinta"), tr("Sexta"), tr("Sábado"), tr("Domingo"))
 
 /** Refeições de um dia; planos antigos (dia 0) valem para todos os dias. */
 private fun DietPlanFull.mealsOf(day: Int) = meals.filter { it.meal.dayOfWeek == day || it.meal.dayOfWeek == 0 }
@@ -123,12 +123,14 @@ fun DietScreen(viewModel: ZenViewModel, onBack: () -> Unit) {
 
     var editingId by remember { mutableStateOf<Long?>(null) }
     var addingTo by remember { mutableStateOf<Long?>(null) }
-    var day by remember { mutableStateOf(todayDayOfWeek()) }
+    // Saveable como a refeição aberta: girar a tela não volta para hoje deixando o estado do acordeão de outro dia.
+    var day by rememberSaveable { mutableStateOf(todayDayOfWeek()) }
     var setup by remember { mutableStateOf(false) }
     var shopping by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var tabIndex by rememberSaveable { mutableIntStateOf(0) }
     // Refeição aberta: null = ainda o padrão (a próxima de hoje ou a primeira); CLOSED = a pessoa fechou todas.
+    // Trocar de dia volta ao padrão: fechar tudo na segunda não deixa a terça fechada.
     var openMealId by rememberSaveable { mutableStateOf<Long?>(null) }
     // Compra-se para o cardápio em uso; a proposta só entra se ainda não há um ativo.
     val shoppingPlan = active ?: shown
@@ -168,7 +170,7 @@ fun DietScreen(viewModel: ZenViewModel, onBack: () -> Unit) {
                         PlanCard(shown, isProposal, hasActive = active != null, slots = slots, viewModel = viewModel, onSetup = { setup = true })
                     }
                     if (shown != null) {
-                        item(key = "days") { DayPicker(shown, day) { day = it } }
+                        item(key = "days") { DayPicker(shown, day) { day = it; openMealId = null } }
                         item(key = "day-summary") { DaySummary(shown, day, slots) }
                         val meals = shown.mealsOf(day).sortedBy { it.meal.position }
                         // Hoje abre a próxima refeição; nos outros dias (ou sem próxima), a primeira.

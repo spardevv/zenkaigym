@@ -36,6 +36,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -75,6 +76,7 @@ import com.zenkaigym.ui.theme.Midori
 import com.zenkaigym.ui.theme.Sakura
 import com.zenkaigym.ui.theme.Sumi
 import com.zenkaigym.ui.theme.Zen
+import com.zenkaigym.ui.theme.needsInkOutline
 import com.zenkaigym.util.WEEK_DAYS_SHORT
 import com.zenkaigym.util.formatEpochDay
 import com.zenkaigym.util.todayDayOfWeek
@@ -596,6 +598,7 @@ private fun WeightTrendChart(entries: List<WeightEntry>, color: Color) {
     val p = Zen.p
     val min = entries.minOf { it.weightKg }
     val max = entries.maxOf { it.weightKg }
+    val outlineColor = if (needsInkOutline(color, p.card)) p.ink else null
     val summary = tr("Evolução do peso: de {0} kg para {1} kg", "%.1f".format(entries.first().weightKg), "%.1f".format(entries.last().weightKg))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text("%.1f kg".format(max), color = p.muted, style = MaterialTheme.typography.labelSmall)
@@ -625,9 +628,16 @@ private fun WeightTrendChart(entries: List<WeightEntry>, color: Color) {
             close()
         }
         drawPath(area, color.copy(alpha = 0.18f))
-        drawPath(line, color, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
+        // Cor clara demais para o cartão (Kawaii claro): linha e pontos ganham um contorno na cor do texto.
+        val outline = 1.25.dp.toPx()
+        // Junta arredondada só com contorno (a ponta de quina vazaria); sem contorno a linha fica como sempre foi.
+        val join = if (outlineColor != null) StrokeJoin.Round else StrokeJoin.Miter
+        outlineColor?.let { drawPath(line, it, style = Stroke(width = 3.dp.toPx() + 2 * outline, cap = StrokeCap.Round, join = join)) }
+        drawPath(line, color, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = join))
         entries.forEachIndexed { i, e ->
-            drawCircle(color, if (i == entries.lastIndex) 6.dp.toPx() else 3.5.dp.toPx(), Offset(x(e), y(e)))
+            val radius = if (i == entries.lastIndex) 6.dp.toPx() else 3.5.dp.toPx()
+            outlineColor?.let { drawCircle(it, radius + outline, Offset(x(e), y(e))) }
+            drawCircle(color, radius, Offset(x(e), y(e)))
         }
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

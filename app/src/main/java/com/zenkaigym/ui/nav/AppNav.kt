@@ -13,6 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Box
@@ -170,8 +171,10 @@ fun AppNav(viewModel: ZenViewModel) {
         if (layout.useRail && navController.currentDestination?.route == Routes.MENU) go(Routes.HOME)
     }
 
+    // Com o modo treino aberto por cima, as telas de baixo saem da árvore de acessibilidade (o TalkBack não chega nelas).
+    val trainingShown = trainingActive && trainingDay != null
     Box(Modifier.fillMaxSize().background(Zen.p.bg).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
-      Row(Modifier.fillMaxSize()) {
+      Row(Modifier.fillMaxSize().then(if (trainingShown) Modifier.clearAndSetSemantics {} else Modifier)) {
         // Tablets e celulares deitados: as abas ficam numa coluna à esquerda, liberando a altura para o conteúdo.
         if (layout.useRail) SideRail(parentTab(current), layout.railWidth, layout.shortHeight, onSelect = ::go)
         Column(Modifier.weight(1f).fillMaxHeight().background(Zen.p.bg).imePadding()) {
@@ -202,7 +205,7 @@ fun AppNav(viewModel: ZenViewModel) {
         }
       }
         AnimatedVisibility(
-            visible = trainingActive && trainingDay != null,
+            visible = trainingShown,
             enter = slideInVertically(tween(320)) { it } + fadeIn(tween(200)),
             exit = slideOutVertically(tween(260)) { it } + fadeOut(tween(200))
         ) {

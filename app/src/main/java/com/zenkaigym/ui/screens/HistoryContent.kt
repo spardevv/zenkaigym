@@ -1,6 +1,5 @@
 package com.zenkaigym.ui.screens
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,7 +15,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zenkaigym.data.entity.Exercise
@@ -59,10 +57,8 @@ fun HistoryList(exercises: List<Exercise>, onSelect: (Exercise) -> Unit) {
             }
         }
         exercises.forEach { exercise ->
-            ZenCard(
-                Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { onSelect(exercise) },
-                entranceIndex = -1
-            ) {
+            // O toque fica dentro do cartão (ondulação no formato dele, sem pegar a sombra).
+            ZenCard(Modifier.heightIn(min = 48.dp), entranceIndex = -1, onClick = { onSelect(exercise) }) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     KanjiBadge("体", color = Ki, size = 40.dp)
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {

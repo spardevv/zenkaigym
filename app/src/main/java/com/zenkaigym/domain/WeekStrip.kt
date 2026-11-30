@@ -23,4 +23,20 @@ object WeekStrip {
             )
         }
     }
+
+    /**
+     * O que os quadradinhos mostram, em frases para o leitor de tela: "Feitos: Segunda, Quarta", "Perdidos: Terça",
+     * "Hoje: Quarta". Grupos vazios ficam de fora. [names] = nomes de segunda (índice 0) a domingo.
+     */
+    fun spokenDays(days: List<WeekStripDay>, names: List<String>): List<String> {
+        fun named(pick: (WeekStripDay) -> Boolean) = days.filter(pick).joinToString(", ") { names[it.dayOfWeek - 1] }
+        val done = named { it.done }
+        val missed = named { it.missed }
+        val today = named { it.today }
+        return listOfNotNull(
+            done.takeIf { it.isNotEmpty() }?.let { tr("Feitos: {0}", it) },
+            missed.takeIf { it.isNotEmpty() }?.let { tr("Perdidos: {0}", it) },
+            today.takeIf { it.isNotEmpty() }?.let { tr("Hoje: {0}", it) },
+        )
+    }
 }

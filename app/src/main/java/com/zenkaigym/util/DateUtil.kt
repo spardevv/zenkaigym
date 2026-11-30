@@ -9,6 +9,7 @@ import java.util.TimeZone
 private const val DAY_MS = 86_400_000L
 
 val WEEK_DAYS_SHORT: List<String> get() = listOf(tr("Seg"), tr("Ter"), tr("Qua"), tr("Qui"), tr("Sex"), tr("Sáb"), tr("Dom"))
+val WEEK_DAYS_LONG: List<String> get() = listOf(tr("Segunda"), tr("Terça"), tr("Quarta"), tr("Quinta"), tr("Sexta"), tr("Sábado"), tr("Domingo"))
 
 /** Dia local atual como número de dias desde 1970-01-01. */
 fun todayEpochDay(): Long {

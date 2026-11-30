@@ -26,9 +26,11 @@ class TrainingFlowTest {
     }
 
     @Test fun conclusaoAutomaticaSoNaTransicao() {
-        assertTrue(TrainingFlow.shouldAutoComplete(loggedLastPending = true, done = false))
-        assertFalse(TrainingFlow.shouldAutoComplete(loggedLastPending = true, done = true)) // depois de "Marcar como feito" ou "Concluir assim"
-        assertFalse(TrainingFlow.shouldAutoComplete(loggedLastPending = false, done = false)) // ainda faltam séries, ou foi um aquecimento
+        assertTrue(TrainingFlow.shouldAutoComplete(SetCount(5, 5), loggedHere = true, done = false))
+        assertFalse(TrainingFlow.shouldAutoComplete(SetCount(5, 5), loggedHere = true, done = true)) // depois de "Marcar como feito" ou "Concluir assim"
+        assertFalse(TrainingFlow.shouldAutoComplete(SetCount(4, 5), loggedHere = true, done = false)) // ainda faltam séries
+        assertFalse(TrainingFlow.shouldAutoComplete(SetCount(5, 5), loggedHere = false, done = false)) // reaberto já completo, ou depois de desfazer
+        assertFalse(TrainingFlow.shouldAutoComplete(SetCount(0, 0), loggedHere = true, done = false)) // ficha sem séries
     }
 
     @Test fun botaoPrincipalDoRodape() {

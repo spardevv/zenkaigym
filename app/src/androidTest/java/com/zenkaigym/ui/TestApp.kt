@@ -1,6 +1,7 @@
 package com.zenkaigym.ui
 
 import android.content.Context
+import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
 import com.zenkaigym.data.AppDatabase
@@ -16,6 +17,12 @@ import com.zenkaigym.domain.AppLanguage
 import com.zenkaigym.domain.I18n
 import com.zenkaigym.domain.IntroGate
 import com.zenkaigym.domain.RuleBasedEngine
+import java.util.concurrent.Executor
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 
@@ -24,7 +31,23 @@ import kotlinx.coroutines.runBlocking
  * Cria o [ZenViewModel] real, então os testes exercitam a tela junto com a lógica e o banco.
  */
 class TestApp private constructor(private val context: Context) {
-    val db: AppDatabase = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
+    // Consultas e escritas do Room num executor só deste ambiente. Ao fechar, as tarefas novas são ignoradas e as que
+    // já estão rodando terminam antes do banco fechar. Sem shutdown: o Room ainda agenda tarefas depois, e um
+    // executor desligado as recusaria com exceção. As threads morrem sozinhas depois de um segundo paradas.
+    private val pool = ThreadPoolExecutor(4, 4, 1, TimeUnit.SECONDS, LinkedBlockingQueue()).apply { allowCoreThreadTimeOut(true) }
+    private val running = AtomicInteger()
+    @Volatile private var closing = false
+    private val dbExecutor = Executor { task ->
+        pool.execute {
+            running.incrementAndGet()
+            try { if (!closing) task.run() } finally { running.decrementAndGet() }
+        }
+    }
+    val db: AppDatabase = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+        .allowMainThreadQueries()
+        .setQueryExecutor(dbExecutor)
+        .setTransactionExecutor(dbExecutor)
+        .build()
     val repo = ZenRepository(db, RuleBasedEngine())
     val flags = AppFlags(context)
     val viewModel: ZenViewModel
@@ -77,7 +100,16 @@ class TestApp private constructor(private val context: Context) {
     var loggedExerciseName: String = ""
         private set
 
+    /**
+     * Fecha o banco sem deixar consulta pela metade: uma consulta atrasada (ex.: o Room reagindo à última gravação)
+     * que encontra o banco fechado lança exceção numa corrotina de fundo e derruba o processo, levando junto o
+     * resto da suíte. Primeiro param os fluxos do ViewModel, depois param as tarefas novas e termina o que já rodava.
+     */
     fun close() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { viewModel.viewModelScope.cancel() }
+        closing = true
+        val deadline = System.currentTimeMillis() + 5_000
+        while (running.get() > 0 && System.currentTimeMillis() < deadline) Thread.sleep(10)
         db.close()
         I18n.select(AppLanguage.PT, "pt")
     }

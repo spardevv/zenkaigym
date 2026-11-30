@@ -7,6 +7,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
@@ -75,9 +79,16 @@ class NavigationUiTest {
 
     @Test fun faixaDaSemanaAbreAEvolucao() {
         start()
-        rule.onNodeWithContentDescription("Abrir evolução").performClick()
+        // O leitor de tela ouve o resumo da semana e o dia de hoje; a ação anunciada é abrir a Evolução.
+        rule.onNode(hasClickLabel("Abrir evolução"))
+            .assert(hasContentDescription("Semana · ", substring = true))
+            .assert(hasContentDescription("Hoje: ", substring = true))
+            .performClick()
         waitForText("Treino, dieta, peso e conquistas")
     }
+
+    private fun hasClickLabel(label: String) =
+        SemanticsMatcher("ação de toque \"$label\"") { it.config.getOrNull(SemanticsActions.OnClick)?.label == label }
 
     @Test fun abreNoDojo() { start(); rule.onNodeWithContentDescription("Abrir menu").assertIsDisplayed() }
 

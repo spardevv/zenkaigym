@@ -1,17 +1,27 @@
 package com.zenkaigym.ui
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.zenkaigym.data.entity.SetLog
+import com.zenkaigym.data.entity.WorkoutDayFull
 import com.zenkaigym.ui.screens.TrainSessionScreen
 import com.zenkaigym.ui.theme.ZenkaigymTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,40 +30,98 @@ import org.junit.runner.RunWith
 class TrainSessionUiTest {
     @get:Rule val rule = createComposeRule()
     private lateinit var app: TestApp
+    private lateinit var day: WorkoutDayFull
 
     @After fun tearDown() { app.close() }
 
-    /** Abre o modo treino com todas as séries de trabalho registradas, menos a última. */
-    private fun startWithOneSetLeft() {
+    /**
+     * Prepara o treino de hoje com todas as séries de trabalho registradas, menos as [left] últimas do primeiro
+     * exercício que tenha séries suficientes (não depende de como o planejador montou o fim da sessão do dia).
+     * Devolve o nº de séries desse exercício. O modo treino abre direto na página dele.
+     */
+    private fun prepare(left: Int): Int {
         app = TestApp.create().withWorkoutEveryDay()
         // Sem isto o modo treino pede a permissão de notificação e o diálogo do sistema cobre o teste.
         app.viewModel.markRestPermissionAsked()
         // Ainda sem conteúdo composto: coleta o fluxo direto até a sessão de hoje existir.
-        val day = runBlocking { withTimeout(10_000) { app.viewModel.todayWorkout.first { it.session != null } } }.session!!
+        day = runBlocking { withTimeout(10_000) { app.viewModel.todayWorkout.first { it.session != null } } }.session!!
         val epochDay = app.viewModel.clock.value.epochDay
-        val all = day.items.sortedBy { it.item.position }.flatMap { e -> (1..e.item.sets).map { e.exercise to it } }
+        val ordered = day.items.sortedBy { it.item.position }
+        val target = ordered.first { it.item.sets >= left }
+        val all = ordered.flatMap { e -> (1..e.item.sets).map { e to it } }
         runBlocking {
-            // Histórico da semana passada: preenche as repetições do rascunho da última série.
-            all.forEach { (ex, i) ->
-                app.repo.logSet(SetLog(epochDay = epochDay - 7, exerciseId = ex.id, setIndex = i, reps = 10, weightKg = 20.0))
-            }
-            all.dropLast(1).forEach { (ex, i) ->
-                app.repo.logSet(SetLog(epochDay = epochDay, exerciseId = ex.id, setIndex = i, reps = 10, weightKg = 20.0))
+            all.forEach { (e, i) ->
+                // Histórico da semana passada: preenche as repetições do rascunho das séries que faltam.
+                app.repo.logSet(SetLog(epochDay = epochDay - 7, exerciseId = e.exercise.id, setIndex = i, reps = 10, weightKg = 20.0))
+                val pending = e === target && i > e.item.sets - left
+                if (!pending) app.repo.logSet(SetLog(epochDay = epochDay, exerciseId = e.exercise.id, setIndex = i, reps = 10, weightKg = 20.0))
             }
         }
-        rule.setContent { ZenkaigymTheme(darkTheme = false) { TrainSessionScreen(day, app.viewModel, onClose = {}) } }
-        rule.waitForIdle()
+        return target.item.sets
+    }
+
+    private fun screen(): @Composable () -> Unit = {
+        ZenkaigymTheme(darkTheme = false) { TrainSessionScreen(day, app.viewModel, onClose = {}) }
+    }
+
+    /** O ✓ só fica ativo quando o rascunho já tem repetições (vêm do histórico, carregado em segundo plano). */
+    private fun waitUntilCanMark(label: String) = rule.waitUntil(5_000) {
+        rule.onAllNodes(hasContentDescription(label) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
     }
 
     @Test fun registrarUltimaSerieAbreAConclusaoEUndoVoltaAoTreino() {
-        startWithOneSetLeft()
+        prepare(left = 1)
+        rule.setContent(screen())
+        rule.waitForIdle()
         rule.onNodeWithText("Registrar série", substring = true).performClick()
         rule.waitUntil(5_000) { app.viewModel.workoutDone.value }
         rule.onNodeWithText("Treino concluído").assertIsDisplayed()
         rule.onNodeWithText("Voltar ao Dojo".uppercase()).assertIsDisplayed()
+        // O treino por trás da conclusão fica fora do alcance do TalkBack.
+        rule.onAllNodesWithContentDescription("Desmarcar série", substring = true).assertCountEquals(0)
 
         rule.onNodeWithText("Desfazer conclusão".uppercase()).performClick()
         rule.waitUntil(5_000) { !app.viewModel.workoutDone.value }
         rule.onNodeWithText("CONCLUIR TREINO").assertIsDisplayed()
+        // De volta ao alcance do TalkBack (a página vizinha também fica montada, então pode haver mais de um).
+        assertTrue(rule.onAllNodesWithContentDescription("Desmarcar série 1").fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test fun doisToquesSeguidosNasDuasUltimasSeriesConcluem() {
+        val sets = prepare(left = 2)
+        rule.setContent(screen())
+        val before = "Marcar série ${sets - 1} como feita"
+        val last = "Marcar série $sets como feita"
+        waitUntilCanMark(last)
+        // Relógio parado: sem quadros, os dois toques usam a mesma tela, de antes de o banco devolver as séries.
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithContentDescription(before).performClick()
+        rule.onNodeWithContentDescription(last).performClick()
+        rule.mainClock.autoAdvance = true
+        rule.waitUntil(5_000) { app.viewModel.workoutDone.value }
+        // Com tudo feito, não sobra descanso correndo.
+        rule.waitUntil(5_000) { app.viewModel.rest.value == null }
+        rule.onNodeWithText("Treino concluído").assertIsDisplayed()
+    }
+
+    @Test fun desfazerDepoisDeConcluirUmTreinoJaFeitoNaoReabreAoGirarATela() {
+        val sets = prepare(left = 1)
+        // "Marcar como feito" no Dojo antes de terminar as séries.
+        runBlocking { app.viewModel.setWorkoutDone(true); withTimeout(5_000) { app.viewModel.workoutDone.first { it } } }
+        val restoration = StateRestorationTester(rule)
+        restoration.setContent(screen())
+        val last = "Marcar série $sets como feita"
+        waitUntilCanMark(last)
+        rule.onNodeWithContentDescription(last).performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription(last).fetchSemanticsNodes().isEmpty() }
+        rule.onNodeWithText("Treino concluído").assertDoesNotExist()
+
+        // Desfaz a conclusão e gira a tela: a conclusão não pode voltar sozinha.
+        rule.runOnUiThread { app.viewModel.setWorkoutDone(false) }
+        rule.waitUntil(5_000) { !app.viewModel.workoutDone.value }
+        restoration.emulateSavedInstanceStateRestore()
+        rule.waitForIdle()
+        rule.onNodeWithText("Treino concluído").assertDoesNotExist()
+        assertFalse(app.viewModel.workoutDone.value)
     }
 }

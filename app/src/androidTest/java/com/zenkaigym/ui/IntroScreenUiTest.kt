@@ -29,24 +29,27 @@ class IntroScreenUiTest {
 
     @After fun tearDown() = I18n.select(AppLanguage.PT, "pt")
 
+    /** Os botões mostram o rótulo em maiúsculas (ZenButton). */
+    private fun button(text: String) = text.uppercase()
+
     private fun click(text: String) {
-        rule.onNodeWithText(text).performClick()
+        rule.onNodeWithText(button(text)).performClick()
         rule.waitForIdle()
     }
 
     @Test fun comecaNaPrimeiraPaginaSemBotaoVoltar() {
         rule.onNodeWithText("BEM-VINDO AO ZENKAIGYM").assertIsDisplayed()
-        rule.onNodeWithText("Voltar").assertDoesNotExist()
-        rule.onNodeWithText("Pular").assertIsDisplayed()
+        rule.onNodeWithText(button("Voltar")).assertDoesNotExist()
+        rule.onNodeWithText(button("Pular")).assertIsDisplayed()
     }
 
     @Test fun proximoEVoltarNavegamEntrePaginas() {
         click("Próximo")
         rule.waitUntil(5_000) { rule.onAllNodesWithTextCount("CONTE QUEM VOCÊ É") > 0 }
-        rule.onNodeWithText("Voltar").assertIsDisplayed()
+        rule.onNodeWithText(button("Voltar")).assertIsDisplayed()
         click("Voltar")
         rule.waitUntil(5_000) { rule.onAllNodesWithTextCount("BEM-VINDO AO ZENKAIGYM") > 0 }
-        rule.onNodeWithText("Voltar").assertDoesNotExist()
+        rule.onNodeWithText(button("Voltar")).assertDoesNotExist()
     }
 
     @Test fun pularConcluiAApresentacao() {
@@ -59,8 +62,8 @@ class IntroScreenUiTest {
             click("Próximo")
             rule.waitForIdle()
         }
-        rule.waitUntil(5_000) { rule.onAllNodesWithTextCount("Começar") > 0 }
-        rule.onNodeWithText("Pular").assertDoesNotExist()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTextCount(button("Começar")) > 0 }
+        rule.onNodeWithText(button("Pular")).assertDoesNotExist()
         click("Começar")
         assertEquals(1, finished)
     }

@@ -51,6 +51,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -248,6 +249,8 @@ fun TrainSessionScreen(day: WorkoutDayFull, viewModel: ZenViewModel, onClose: ()
 
     // Tela de conclusão por cima do treino; sobrevive ao giro de tela.
     var showConclusion by rememberSaveable { mutableStateOf(false) }
+    // Houve série de trabalho registrada nesta tela desde a última vez que a ficha ficou completa.
+    var loggedHere by rememberSaveable { mutableStateOf(false) }
     val summary by viewModel.todaySummary.collectAsStateWithLifecycle()
     val progress by viewModel.progressStats.collectAsStateWithLifecycle()
 
@@ -300,6 +303,7 @@ fun TrainSessionScreen(day: WorkoutDayFull, viewModel: ZenViewModel, onClose: ()
         val exercise = items.firstOrNull { it.exercise.id == exerciseId }?.exercise ?: return false
         val warmup = setIndex < 0
         viewModel.logSet(exercise, setIndex, reps, kg, draft.rir, draft.note, warmup, draft.km.decimal())
+        if (!warmup) loggedHere = true
         // A última série pendente fecha o treino: nada de descanso depois dela.
         val isLast = !warmup && pending.size == 1 && pending.first() == (exerciseId to setIndex)
         // Cardio e aquecimento não têm descanso marcado; a prancha pede um intervalo curto.
@@ -309,12 +313,20 @@ fun TrainSessionScreen(day: WorkoutDayFull, viewModel: ZenViewModel, onClose: ()
             kind == ExerciseKind.HOLD -> viewModel.startRest(45)
             else -> viewModel.startRest(restPreset.takeIf { it > 0 } ?: Progression.restSeconds(reps))
         }
-        // Conclusão automática só se o treino ainda não estava feito: registrar de novo depois não reabre.
-        if (TrainingFlow.shouldAutoComplete(isLast, done)) {
+        return true
+    }
+
+    // Conclusão automática quando as séries salvas completam a ficha, e só se o treino ainda não estava feito:
+    // registrar de novo depois não reabre, e desfazer a conclusão (ou girar a tela) não a dispara outra vez.
+    LaunchedEffect(allDone) {
+        if (!allDone) return@LaunchedEffect
+        val open = TrainingFlow.shouldAutoComplete(count, loggedHere, done)
+        // A ficha completou: a transição foi usada, concluindo ou não (ex.: já estava marcado como feito).
+        loggedHere = false
+        if (open) {
             viewModel.completeWorkout()
             showConclusion = true
         }
-        return true
     }
 
     /** Registra a próxima série pendente e desliza até o exercício da série seguinte. */
@@ -341,7 +353,9 @@ fun TrainSessionScreen(day: WorkoutDayFull, viewModel: ZenViewModel, onClose: ()
     // Em telas largas o treino ocupa uma coluna central; o fundo continua cobrindo a tela toda.
     val layout = currentWindowLayout
     val sideSpace = ((layout.widthDp - layout.contentMaxWidth.value) / 2).coerceAtLeast(0f).dp
-    Column(Modifier.fillMaxSize().background(p.bg).statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = sideSpace)) {
+    // Com a conclusão aberta por cima, o treino sai da árvore de acessibilidade: o TalkBack não chega ao que está atrás.
+    val behindConclusion = if (showConclusion) Modifier.clearAndSetSemantics {} else Modifier
+    Column(Modifier.fillMaxSize().background(p.bg).statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = sideSpace).then(behindConclusion)) {
         TrainHeader(tr(day.day.name), count, done, ::requestExit)
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
             ExerciseTabs(items, loggedKeys, pager.currentPage) { scope.launch { pager.animateScrollToPage(it) } }
@@ -978,6 +992,8 @@ private fun SetRow(
         SetInput(draft.reps, onReps, KeyboardType.Number, placeholder = "–", enabled = !logged, modifier = Modifier.weight(1f))
         if (showKm) SetInput(draft.km, onKm, KeyboardType.Decimal, placeholder = "–", enabled = !logged, modifier = Modifier.weight(1f))
         val interaction = remember { MutableInteractionSource() }
+        // O ✓ é só um ícone: o TalkBack precisa saber qual série ele marca ou desmarca.
+        val checkLabel = if (logged) tr("Desmarcar série {0}", label) else tr("Marcar série {0} como feita", label)
         Box(
             Modifier
                 .size(SideCell, CellHeight)
@@ -1014,7 +1030,8 @@ private fun SetRow(
                 .clip(look.smallShape)
                 .background(checkBg)
                 .border(look.thinBorder, p.border, look.smallShape)
-                .clickable(interaction, null, enabled = canLog, onClick = onToggle),
+                .semantics { contentDescription = checkLabel }
+                .clickable(interaction, null, enabled = canLog, role = Role.Button, onClick = onToggle),
             contentAlignment = Alignment.Center
         ) {
             ZenIcon(

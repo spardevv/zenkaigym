@@ -27,41 +27,44 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.zenkaigym.domain.LevelInfo
+import com.zenkaigym.domain.WeekStrip
 import com.zenkaigym.domain.WeekStripDay
 import com.zenkaigym.domain.tr
 import com.zenkaigym.ui.theme.Ki
 import com.zenkaigym.ui.theme.Sumi
 import com.zenkaigym.ui.theme.Zen
+import com.zenkaigym.util.WEEK_DAYS_LONG
 import com.zenkaigym.util.WEEK_DAYS_SHORT
 
 /**
  * Faixa da semana do Dojo, sem cartão: treinos da semana, nível e sete quadradinhos (feito = Ki, hoje =
- * borda grossa, planejado e perdido = borda tracejada). A faixa inteira é um botão que abre a Evolução.
+ * borda grossa, planejado e perdido = borda tracejada). A faixa inteira é um botão que abre a Evolução; o leitor
+ * de tela lê o resumo da semana, o nível e quais dias foram feitos, perdidos e qual é hoje.
  */
 @Composable
 fun DojoWeekStrip(days: List<WeekStripDay>, sessions: Int, planned: Int, level: LevelInfo?, onClick: () -> Unit) {
     val p = Zen.p
     val look = Zen.look
-    val description = tr("Abrir evolução")
+    val summary = tr("Semana · {0}/{1} treinos", sessions, planned)
+    val levelText = level?.let { tr("Nv {0} · {1} / {2} XP", it.level, it.xpIntoLevel, it.xpForNext) }
+    // O leitor de tela ouve o que a faixa mostra (semana, nível e o estado dos dias); a ação é abrir a Evolução.
+    val spoken = (listOfNotNull(summary, levelText) + WeekStrip.spokenDays(days, WEEK_DAYS_LONG)).joinToString(". ")
     Column(
         Modifier
             .fillMaxWidth()
-            .semantics(mergeDescendants = true) { contentDescription = description }
-            .clickable(role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = spoken }
+            .clickable(onClickLabel = tr("Abrir evolução"), role = Role.Button, onClick = onClick)
             .padding(vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                tr("Semana · {0}/{1} treinos", sessions, planned),
+                summary,
                 Modifier.weight(1f),
                 style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
-            if (level != null) {
-                Text(
-                    tr("Nv {0} · {1} / {2} XP", level.level, level.xpIntoLevel, level.xpForNext),
-                    style = MaterialTheme.typography.labelMedium, color = p.muted, maxLines = 1
-                )
+            if (levelText != null) {
+                Text(levelText, style = MaterialTheme.typography.labelMedium, color = p.muted, maxLines = 1)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -4,6 +4,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import kotlin.math.max
+import kotlin.math.min
 
 val Washi = Color(0xFFF3F0E8)     // papel
 val Stone = Color(0xFF7A7A7A)     // cinza
@@ -117,3 +120,16 @@ val IsekaiLightPalette = ZenPalette(
     border = Color(0xFF1B84C4),
     shadow = Color(0xFFA9CCEA)
 )
+
+/** Contraste WCAG entre duas cores: 1 = iguais, 21 = preto no branco. */
+fun contrastRatio(a: Color, b: Color): Float {
+    val la = a.luminance()
+    val lb = b.luminance()
+    return (max(la, lb) + 0.05f) / (min(la, lb) + 0.05f)
+}
+
+/**
+ * Linha de gráfico clara demais para o fundo (ex.: o rosa-pêssego do Kawaii claro no cartão quase branco, ~1,5:1)
+ * ganha contorno na cor do texto. Abaixo de 2:1 ela some; o laranja do Shōnen claro (~2,2:1) fica como está.
+ */
+fun needsInkOutline(line: Color, background: Color): Boolean = contrastRatio(line, background) < 2f

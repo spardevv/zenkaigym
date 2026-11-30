@@ -31,4 +31,16 @@ class WeekStripTest {
         assertEquals(7, days.size)
         assertTrue(days.none { it.done || it.missed })
     }
+
+    private val names = listOf("Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo")
+
+    @Test fun leitorDeTelaDizFeitosPerdidosEHoje() {
+        val days = WeekStrip.days(WeekStart.MONDAY, monday + 2, listOf(true, false, true, false, false, false, false), setOf(1, 2, 3))
+        assertEquals(listOf("Feitos: Segunda, Quarta", "Perdidos: Terça", "Hoje: Quarta"), WeekStrip.spokenDays(days, names))
+    }
+
+    @Test fun leitorDeTelaPulaGruposVazios() {
+        val days = WeekStrip.days(WeekStart.SUNDAY, monday, emptyList(), emptySet())
+        assertEquals(listOf("Hoje: Segunda"), WeekStrip.spokenDays(days, names))
+    }
 }

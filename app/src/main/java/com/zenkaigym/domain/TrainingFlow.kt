@@ -40,8 +40,13 @@ object TrainingFlow {
         else -> TrainPrimary.LOG_NEXT
     }
 
-    /** Conclui sozinho só na transição: registrou a última série de trabalho pendente e ainda não estava concluído. */
-    fun shouldAutoComplete(loggedLastPending: Boolean, done: Boolean): Boolean = loggedLastPending && !done
+    /**
+     * Conclui sozinho só na transição: as séries de trabalho salvas completaram a ficha depois de um registro feito
+     * nesta tela, e o treino ainda não estava concluído. Olha os dados salvos (não o que a tela mostrava no toque),
+     * então dois toques rápidos nas duas últimas séries também concluem.
+     */
+    fun shouldAutoComplete(count: SetCount, loggedHere: Boolean, done: Boolean): Boolean =
+        loggedHere && !done && count.total > 0 && count.complete
 
     /** Pergunta ao sair pelo X só se há séries de trabalho registradas e o treino não foi concluído. */
     fun askOnExit(count: SetCount, done: Boolean): Boolean = count.done > 0 && !done
