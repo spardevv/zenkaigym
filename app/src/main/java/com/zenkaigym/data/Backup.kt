@@ -6,6 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.util.Log
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.zenkaigym.domain.NameValidator
 import com.zenkaigym.data.entity.CardioPref
 import com.zenkaigym.data.entity.Equipment
 import com.zenkaigym.data.entity.ExerciseKind
@@ -30,7 +31,7 @@ import java.util.zip.ZipOutputStream
  */
 object Backup {
     /** Versão do esquema do banco deste app; arquivos de versão maior vêm de um app mais novo e são recusados. */
-    private const val MAX_VERSION = 11 // manter igual a AppDatabase.version
+    private const val MAX_VERSION = 12 // manter igual a AppDatabase.version
     private const val DB_NAME = "zenkaigym.db"
     /** Cópia temporária do arquivo escolhido, aberta à parte enquanto os dados são copiados. */
     private const val STAGING_NAME = "zenkaigym-import.db"
@@ -140,6 +141,7 @@ object Backup {
                     val to = db.openHelper.writableDatabase
                     TABLES.asReversed().forEach { to.delete(it, null, null) }
                     TABLES.forEach { copyTable(from, to, it) }
+                    cleanName(to)
                 }
             } finally {
                 incoming.close()
@@ -167,6 +169,13 @@ object Backup {
         if (version > MAX_VERSION) return ImportResult.TOO_NEW
         if (version < 1) return ImportResult.INVALID
         return ImportResult.OK
+    }
+
+    /** O nome vindo do arquivo passa pela mesma limpeza do que é digitado no app. */
+    private fun cleanName(db: SupportSQLiteDatabase) {
+        val stored = db.query("SELECT name FROM user_profile").use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getString(0) else null } ?: return
+        val clean = NameValidator.clean(stored)
+        if (clean != stored) db.execSQL("UPDATE user_profile SET name = ?", arrayOf<Any?>(clean))
     }
 
     /** Colunas gravadas como nome de enum; um valor fora da lista derrubaria as telas ao ler. */

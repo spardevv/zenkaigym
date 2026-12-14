@@ -109,7 +109,9 @@ data class UserProfile(
     val level: Level = Level.INTERMEDIATE,
     val cardio: CardioPref = CardioPref.NONE,
     val focus: TrainingFocus = TrainingFocus.BALANCED,
-    val equipment: Equipment = Equipment.GYM
+    val equipment: Equipment = Equipment.GYM,
+    /** Como o usuário quer ser chamado (opcional); já passado por NameValidator. */
+    val name: String? = null
 )
 
 @Entity(tableName = "weight_entry")

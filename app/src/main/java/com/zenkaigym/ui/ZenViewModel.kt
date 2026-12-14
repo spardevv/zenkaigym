@@ -2,6 +2,7 @@ package com.zenkaigym.ui
 
 import com.zenkaigym.domain.tr
 import com.zenkaigym.domain.DietMode
+import com.zenkaigym.data.ExerciseCatalog
 import com.zenkaigym.data.CatalogRecipe
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +30,9 @@ import com.zenkaigym.data.entity.ExerciseKind
 import com.zenkaigym.domain.Cardio
 import com.zenkaigym.domain.Csv
 import com.zenkaigym.domain.LevelUp
+import com.zenkaigym.domain.TitleBoard
+import com.zenkaigym.domain.TitleTiers
+import com.zenkaigym.domain.TitleUp
 import com.zenkaigym.domain.Water
 import com.zenkaigym.domain.DaySummary
 import com.zenkaigym.domain.WorkoutSummary
@@ -143,12 +147,16 @@ class ZenViewModel(
 
     /** Passo do treino na configuração inicial: salva perfil e agenda e monta as sugestões de treino e dieta. */
     fun saveSetupProfile(profile: UserProfile, availability: List<Availability>) = launchSafe {
-        working(tr("Montando seu treino e sua dieta…")) { repo.updateProfile(profile, availability) }
+        working(tr("Montando seu treino e sua dieta…")) {
+            repo.updateProfile(profile, availability)
+            repo.saveName(profile.name)
+        }
     }
 
     /** Último passo: ativa a dieta revisada e abre o Dojo com treino e dieta já definidos. */
     fun acceptDietAndFinish(planId: Long) = launchSafe {
         repo.acceptDiet(planId)
+        dismissNamePrompt()
         flags.setupDone = true
         _showSetup.value = false
         toast(tr("Tudo pronto! Seu treino e sua dieta já estão ativos."))
@@ -440,7 +448,8 @@ class ZenViewModel(
                     sets = data.sets, exercises = meta.exercises, workoutLogs = data.logs, checks = data.checks,
                     mealsPerDay = meta.slots.size, weights = data.weights, goal = meta.profile?.goal ?: Goal.MAINTAIN,
                     plannedPerWeek = meta.availability.windowsByDay().size, today = day, weekStart = start,
-                    water = data.water, waterGoalMl = Water.goalMl(meta.profile?.weightKg)
+                    water = data.water, waterGoalMl = Water.goalMl(meta.profile?.weightKg),
+                    secondaryOf = meta.exercises.associate { it.id to ExerciseCatalog.secondary(it) }
                 )
             )
         }
@@ -474,6 +483,28 @@ class ZenViewModel(
         _levelUp.value = null
     }
 
+    // ---- Novo título ----
+
+    private val _titleUp = MutableStateFlow<TitleUp?>(null)
+    /** Títulos ainda não comemorados. */
+    val titleUp: StateFlow<TitleUp?> = _titleUp
+    private var titleTiers = emptyMap<String, Int>()
+
+    /** Chamado com os títulos atuais sempre que a evolução é recalculada. */
+    fun observeTitles(board: TitleBoard) {
+        if (_importing.value) return
+        titleTiers = TitleTiers.of(board)
+        val up = TitleUp.detect(TitleTiers.decode(flags.titleTiersSeen), board)
+        _titleUp.value = up
+        // Sem subida (primeira vez, ou os dados diminuíram): só guarda a referência.
+        if (up == null) flags.titleTiersSeen = TitleTiers.encode(titleTiers)
+    }
+
+    fun dismissTitleUp() {
+        if (_titleUp.value != null) flags.titleTiersSeen = TitleTiers.encode(titleTiers)
+        _titleUp.value = null
+    }
+
     // ---- Apagar todos os dados ----
 
     /** Apaga perfil, fichas, dietas, alimentos e histórico; mantém só tema e idioma. Volta à configuração inicial. */
@@ -481,6 +512,11 @@ class ZenViewModel(
         stopTraining()
         working(tr("Apagando seus dados…")) { repo.wipeAll() }
         flags.lastLevelSeen = -1 // o nível recomeça: nada de comemorar o que já existia
+        flags.titleTiersSeen = ""
+        _titleUp.value = null
+        _levelUp.value = null
+        flags.namePromptDismissed = false
+        _namePromptDismissed.value = false
         flags.foodsSeeded = true // a lista inicial de alimentos já foi recriada
         flags.setupDone = false
         _showSetup.value = true
@@ -508,6 +544,9 @@ class ZenViewModel(
                     Backup.ImportResult.OK -> {
                         stopTraining() // a ficha do modo treino aberto pode não existir mais
                         flags.lastLevelSeen = -1 // o nível do backup vira a nova referência, sem comemoração
+                        flags.titleTiersSeen = ""
+                        _titleUp.value = null
+                        _levelUp.value = null
                         flags.foodsSeeded = true
                         val hasProfile = repo.hasProfile()
                         flags.setupDone = hasProfile
@@ -590,6 +629,21 @@ class ZenViewModel(
     fun saveProfile(profile: UserProfile) = launchSafe {
         working(tr("Atualizando dieta e treino…")) { repo.updateProfile(profile) }
         toast(tr("Perfil salvo! Dieta e treino foram reponderados — revise as sugestões."))
+    }
+
+    /** Salva só o nome (vazio apaga), sem remontar treino e dieta. */
+    fun saveName(name: String) = launchSafe {
+        repo.saveName(name)
+        dismissNamePrompt()
+        toast(tr("Nome salvo."))
+    }
+
+    private val _namePromptDismissed = MutableStateFlow(flags.namePromptDismissed)
+    val namePromptDismissed: StateFlow<Boolean> = _namePromptDismissed
+
+    fun dismissNamePrompt() {
+        flags.namePromptDismissed = true
+        _namePromptDismissed.value = true
     }
 
     fun saveAvailability(list: List<Availability>) = launchSafe {

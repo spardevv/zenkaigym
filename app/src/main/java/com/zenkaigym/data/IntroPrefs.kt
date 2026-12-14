@@ -86,6 +86,16 @@ class AppFlags(context: Context) {
         get() = prefs.getInt("last_level_seen", -1)
         set(value) = prefs.edit().putInt("last_level_seen", value).apply()
 
+    /** Degraus dos títulos já comemorados ("main:2,CHEST:3"); vazio = ainda sem referência. */
+    var titleTiersSeen: String
+        get() = prefs.getString("title_tiers_seen", "").orEmpty()
+        set(value) = prefs.edit().putString("title_tiers_seen", value).apply()
+
+    /** O cartão "Como quer ser chamado?" do Dojo já foi respondido ou dispensado. */
+    var namePromptDismissed: Boolean
+        get() = prefs.getBoolean("name_prompt_dismissed", false)
+        set(value) = prefs.edit().putBoolean("name_prompt_dismissed", value).apply()
+
     /** O pedido de permissão de notificações para o descanso já foi feito uma vez no modo treino. */
     var restPermissionAsked: Boolean
         get() = prefs.getBoolean("rest_permission_asked", false)

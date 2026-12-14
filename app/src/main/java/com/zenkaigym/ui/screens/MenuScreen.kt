@@ -78,7 +78,7 @@ fun MenuScreen(viewModel: ZenViewModel, onOpen: (String) -> Unit, onClose: () ->
         Column(Modifier.fillMaxSize()) {
             ZenFixedHeader(
                 tr("Menu"), "門", subtitle = tr("Para onde agora?"),
-                back = { HeaderBar(onClose, backLabel = tr("Fechar")) }
+                back = { HeaderBar(onClose, backLabel = tr("Fechar"), showDojo = false) }
             )
             Column(
                 Modifier.weight(1f).verticalScroll(rememberScrollState())

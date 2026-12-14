@@ -1,5 +1,7 @@
 package com.zenkaigym.ui
 
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -38,6 +40,22 @@ class DojoUiTest {
     }
 
     private fun openMenu() { rule.onNodeWithContentDescription("Mais opções do treino").performClick() }
+
+    @Test fun nomeSalvoPeloConviteViraSaudacao() {
+        start()
+        rule.onNodeWithText("INFORMAR NOME").performClick()
+        rule.onNode(hasSetTextAction()).performTextInput("Ana")
+        rule.onNodeWithText("SALVAR").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTextCount("Bom treino, Ana", substring = true) > 0 }
+        rule.onNodeWithText("INFORMAR NOME").assertDoesNotExist()
+    }
+
+    @Test fun conviteDoNomePodeSerDispensado() {
+        start()
+        rule.onNodeWithText("AGORA NÃO").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Como quer ser chamado?").assertDoesNotExist()
+    }
 
     @Test fun marcarComoFeitoPeloMenuDoCartao() {
         start()

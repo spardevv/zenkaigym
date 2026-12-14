@@ -14,33 +14,9 @@ import kotlin.math.roundToInt
 
 // ---- Nível e XP -------------------------------------------------------------------------------------------
 
-/** Patente do jogador, por faixa de nível: dá um nome e um kanji a cada fase da jornada. */
-enum class Rank(val kanji: String, val pt: String) {
-    NOVICE("初", "Novato"),
-    APPRENTICE("修", "Aprendiz"),
-    WARRIOR("戦", "Guerreiro"),
-    VETERAN("豪", "Veterano"),
-    MASTER("師", "Mestre"),
-    LEGEND("伝", "Lenda");
-
-    val label: String get() = tr(pt)
-
-    companion object {
-        fun of(level: Int): Rank = when {
-            level < 3 -> NOVICE
-            level < 5 -> APPRENTICE
-            level < 8 -> WARRIOR
-            level < 12 -> VETERAN
-            level < 18 -> MASTER
-            else -> LEGEND
-        }
-    }
-}
-
 /** Nível atual e quanto falta para o próximo. */
 data class LevelInfo(val level: Int, val xp: Int, val xpIntoLevel: Int, val xpForNext: Int) {
     val fraction: Float get() = if (xpForNext <= 0) 1f else (xpIntoLevel.toFloat() / xpForNext).coerceIn(0f, 1f)
-    val rank: Rank get() = Rank.of(level)
 }
 
 /** Quanto XP cada ação vale. Tudo vem do que o usuário já registra; nada é cobrado nem perdido. */
@@ -158,7 +134,9 @@ data class ProgressStats(
     // Cardio e água no total.
     val cardioMinutes: Int = 0,
     val cardioKcal: Int = 0,
-    val waterGoalDays: Int = 0
+    val waterGoalDays: Int = 0,
+    /** Título principal e o de cada família muscular. */
+    val titles: TitleBoard = Titles.board(emptyMap())
 ) {
     val unlockedCount: Int get() = achievements.count { it.unlocked }
     val hasTrainingData: Boolean get() = totalSessions > 0
@@ -178,7 +156,9 @@ class ProgressInput(
     val weekStart: WeekStart,
     /** Água bebida por dia e a meta atual (para os dias de meta batida). */
     val water: List<WaterLog> = emptyList(),
-    val waterGoalMl: Int = Water.goalMl(null)
+    val waterGoalMl: Int = Water.goalMl(null),
+    /** Músculos secundários de cada exercício (contam meio ponto nos títulos). */
+    val secondaryOf: Map<Long, List<MuscleGroup>> = emptyMap()
 )
 
 /** Regras puras de nível, sequências, recordes e conquistas (sem banco, para testar). */
@@ -321,7 +301,8 @@ object Progress {
             weekFirstDay = currentWeek,
             cardioMinutes = cardioSets.sumOf { it.reps },
             cardioKcal = cardioSets.sumOf { it.kcal ?: 0 },
-            waterGoalDays = waterGoalDays.size
+            waterGoalDays = waterGoalDays.size,
+            titles = Titles.board(TitlePoints.compute(input.sets, groupOf, input.secondaryOf, records))
         )
         return partial.copy(achievements = achievements(partial, input.goal, input.weights.size))
     }

@@ -1,5 +1,14 @@
 package com.zenkaigym.ui.screens
 
+import kotlin.math.floor
+import com.zenkaigym.ui.components.color
+import com.zenkaigym.domain.Titles
+import com.zenkaigym.domain.TitleInfo
+import com.zenkaigym.domain.TitleBoard
+import com.zenkaigym.domain.MuscleFamily
+import com.zenkaigym.domain.AppStyle
+import com.zenkaigym.data.entity.UserProfile
+import com.zenkaigym.data.entity.Sex
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -112,6 +121,8 @@ fun ProgressScreen(viewModel: ZenViewModel, onBack: () -> Unit) {
     val stats by viewModel.progressStats.collectAsStateWithLifecycle()
     val weights by viewModel.weights.collectAsStateWithLifecycle()
     val clock by viewModel.clock.collectAsStateWithLifecycle()
+    val style by viewModel.style.collectAsStateWithLifecycle()
+    val profile by viewModel.profile.collectAsStateWithLifecycle()
     var tabIndex by rememberSaveable { mutableIntStateOf(0) }
     // Exercício aberto no histórico da aba Treino; o voltar do sistema fecha o detalhe antes de sair da tela.
     var historyId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -142,7 +153,7 @@ fun ProgressScreen(viewModel: ZenViewModel, onBack: () -> Unit) {
                     if (s == null) {
                         Text(tr("Carregando…"), color = Zen.p.muted)
                     } else when (tab) {
-                        ProgressTab.SUMMARY -> SummaryTab(s, onSeeAchievements = { tabIndex = ProgressTab.ACHIEVEMENTS.ordinal; historyId = null })
+                        ProgressTab.SUMMARY -> SummaryTab(s, style, profile, onSeeAchievements = { tabIndex = ProgressTab.ACHIEVEMENTS.ordinal; historyId = null })
                         ProgressTab.TRAINING -> TrainingTab(s, viewModel, historyId, onOpenHistory = { historyId = it }, onCloseHistory = { historyId = null })
                         ProgressTab.DIET -> DietTab(s, clock.epochDay)
                         ProgressTab.WEIGHT -> WeightTab(s, weights, viewModel::addWeight, viewModel::editWeight, viewModel::removeWeight)
@@ -157,16 +168,16 @@ fun ProgressScreen(viewModel: ZenViewModel, onBack: () -> Unit) {
 
 // ---- Nível ----
 
-/** Nível, patente e barra de XP. */
+/** Nível, título principal e barra de XP. */
 @Composable
-private fun LevelCard(level: LevelInfo, modifier: Modifier = Modifier) {
+private fun LevelCard(level: LevelInfo, main: TitleInfo, style: AppStyle, sex: Sex, modifier: Modifier = Modifier) {
     val p = Zen.p
     ZenCard(modifier, accent = Daidai, entranceIndex = 0) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            KanjiBadge(level.rank.kanji, color = Daidai, size = 56.dp)
-            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            KanjiBadge(Titles.kanji(main.tier), color = Daidai, size = 56.dp)
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(tr("NÍVEL {0}", level.level), style = MaterialTheme.typography.headlineSmall)
-                Text(level.rank.label.uppercase(), color = p.muted, style = MaterialTheme.typography.labelLarge)
+                Text(tr(Titles.name(style, main.tier, sex)).uppercase(), color = p.muted, style = MaterialTheme.typography.labelLarge)
             }
             Text("${level.xp} XP", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black)
         }
@@ -180,14 +191,69 @@ private fun LevelCard(level: LevelInfo, modifier: Modifier = Modifier) {
     }
 }
 
+/** Pontos com uma casa, arredondados para baixo (9,96 não aparece como 10 antes de o título mudar). */
+private fun pointsText(points: Double): String {
+    val tenths = floor(points * 10).toInt()
+    return if (tenths % 10 == 0) (tenths / 10).toString() else "%.1f".format(tenths / 10.0)
+}
+
+/** O título de cada família muscular e quanto falta para o próximo; o principal é a média deles. */
+@Composable
+private fun TitlesCard(titles: TitleBoard, style: AppStyle, sex: Sex) {
+    val p = Zen.p
+    ZenCard(accent = Daidai, entranceIndex = 1) {
+        SectionTitle(tr("Títulos"), accent = Daidai)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            tr("Título principal: média dos seis grupos ({0} pts).", pointsText(titles.main.points)),
+            color = p.muted, style = MaterialTheme.typography.bodyMedium
+        )
+        Spacer(Modifier.height(4.dp))
+        titles.main.next?.let { next ->
+            ZenProgressBar(titles.main.fraction, Daidai, height = 10.dp)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                tr("Próximo: {0} em {1} pts", tr(Titles.name(style, titles.main.tier + 1, sex)), next),
+                color = p.muted, style = MaterialTheme.typography.labelSmall
+            )
+        }
+        MuscleFamily.entries.forEach { family ->
+            val info = titles.groups.getValue(family)
+            Spacer(Modifier.height(14.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                KanjiBadge(family.kanji, color = family.color(), size = 40.dp)
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(family.label, Modifier.weight(1f), color = p.muted, style = MaterialTheme.typography.labelSmall)
+                        Text(
+                            info.next?.let { tr("{0} / {1} pts", pointsText(info.points), it) } ?: tr("Título máximo"),
+                            color = p.muted, style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                    Text(tr(Titles.name(style, info.tier, sex)), style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(4.dp))
+                    ZenProgressBar(info.fraction, family.color(), height = 8.dp)
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(
+            tr("Cada série vale 1 ponto no músculo principal e 0,5 nos que ajudam; recorde de carga vale +5."),
+            color = p.muted, style = MaterialTheme.typography.labelSmall
+        )
+    }
+}
+
 // ---- Resumo ----
 
 @Composable
-private fun SummaryTab(s: ProgressStats, onSeeAchievements: () -> Unit) {
+private fun SummaryTab(s: ProgressStats, style: AppStyle, profile: UserProfile?, onSeeAchievements: () -> Unit) {
     val context = LocalContext.current
-    LevelCard(s.level)
+    val sex = profile?.sex ?: Sex.MALE
+    LevelCard(s.level, s.titles.main, style, sex)
     WeekCard(s)
     ChallengesCard(s)
+    TitlesCard(s.titles, style, sex)
 
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         StatTile(tr("Semanas na meta"), s.weekStreak, Modifier.weight(1f), accent = if (s.weekStreak >= 2) Ki else null)
@@ -197,7 +263,7 @@ private fun SummaryTab(s: ProgressStats, onSeeAchievements: () -> Unit) {
     ShieldsCard(s)
 
     ZenButton(
-        tr("Compartilhar resumo da semana"), { WeekShare.share(context, s) },
+        tr("Compartilhar resumo da semana"), { WeekShare.share(context, s, style, sex, profile?.name) },
         Modifier.fillMaxWidth(), accent = Daidai, fill = true, leading = ZenIcons.ArrowRight
     )
 

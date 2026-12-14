@@ -57,6 +57,14 @@ class ProgressUiTest {
         rule.waitForIdle()
     }
 
+    @Test fun resumoMostraOTituloDeCadaGrupo() {
+        start()
+        rule.onNodeWithText("TÍTULOS").performScrollTo().assertIsDisplayed()
+        listOf("Peito", "Costas", "Pernas", "Ombros", "Braços", "Core").forEach {
+            rule.onNodeWithText(it).performScrollTo().assertIsDisplayed()
+        }
+    }
+
     @Test fun abasTemRotuloEscrito() {
         start()
         listOf("Resumo", "Treino", "Dieta", "Peso", "Conquistas").forEach {

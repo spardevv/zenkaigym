@@ -1,5 +1,9 @@
 package com.zenkaigym.ui.screens
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import com.zenkaigym.domain.NameValidator
 import com.zenkaigym.ui.components.IconText
 import com.zenkaigym.ui.components.ZenIcons
 import com.zenkaigym.ui.components.ZenFixedHeader
@@ -95,6 +99,7 @@ fun SetupScreen(viewModel: ZenViewModel) {
     var height by remember { mutableStateOf("") }
     var weight by remember { mutableStateOf("") }
     var age by remember { mutableStateOf("") }
+    var name by rememberSaveable { mutableStateOf("") }
     var sex by remember { mutableStateOf(Sex.MALE) }
     var goal by remember { mutableStateOf(Goal.MAINTAIN) }
     var prefs by remember { mutableStateOf(TrainingChoices(cardio = CardioPref.WARMUP)) }
@@ -147,7 +152,7 @@ fun SetupScreen(viewModel: ZenViewModel) {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     when (shown) {
                         0 -> YouStep(
-                            viewModel, height, { height = it }, weight, { weight = it }, age, { age = it }, sex, { sex = it },
+                            viewModel, name, { name = it }, height, { height = it }, weight, { weight = it }, age, { age = it }, sex, { sex = it },
                             goal, {
                                 goal = it
                                 if (!cardioTouched) prefs = prefs.copy(cardio = if (it == Goal.LOSE) CardioPref.FINISHER else CardioPref.WARMUP)
@@ -183,7 +188,8 @@ fun SetupScreen(viewModel: ZenViewModel) {
                             viewModel.saveSetupProfile(
                                 UserProfile(
                                     heightCm = r.heightCm, weightKg = r.weightKg, age = r.age, sex = sex, goal = goal,
-                                    level = prefs.level, cardio = prefs.cardio, focus = prefs.focus, equipment = prefs.equipment
+                                    level = prefs.level, cardio = prefs.cardio, focus = prefs.focus, equipment = prefs.equipment,
+                                    name = NameValidator.clean(name)
                                 ),
                                 (1..7).map { availabilityOf(it, windows[it]) }
                             )
@@ -206,6 +212,7 @@ fun SetupScreen(viewModel: ZenViewModel) {
 @Composable
 private fun YouStep(
     viewModel: ZenViewModel,
+    name: String, onName: (String) -> Unit,
     height: String, onHeight: (String) -> Unit,
     weight: String, onWeight: (String) -> Unit,
     age: String, onAge: (String) -> Unit,
@@ -245,6 +252,8 @@ private fun YouStep(
     ZenCard(accent = Aka, entranceIndex = 1) {
         SectionTitle(tr("Seus dados"))
         Spacer(Modifier.height(10.dp))
+        NameField(name, onName, imeAction = ImeAction.Next)
+        Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             ZenField(tr("Altura (cm)"), height, onHeight, Modifier.weight(1f), KeyboardType.Number, imeAction = ImeAction.Next)
             ZenField(tr("Peso (kg)"), weight, onWeight, Modifier.weight(1f), KeyboardType.Decimal, imeAction = ImeAction.Next)
@@ -264,9 +273,18 @@ private fun YouStep(
         Text(tr("Tudo fica salvo só neste aparelho."), color = Zen.p.muted, style = MaterialTheme.typography.bodyMedium)
         error?.let {
             Spacer(Modifier.height(10.dp))
-            Text(it, color = Aka, style = MaterialTheme.typography.labelLarge)
+            FormError(it)
         }
     }
+}
+
+/** Erro do formulário: a tela rola até ele, para não ficar escondido atrás do rodapé. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FormError(message: String) {
+    val requester = remember { BringIntoViewRequester() }
+    LaunchedEffect(message) { requester.bringIntoView() }
+    Text(message, Modifier.bringIntoViewRequester(requester), color = Aka, style = MaterialTheme.typography.labelLarge)
 }
 
 @Composable

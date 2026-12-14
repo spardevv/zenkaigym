@@ -1,5 +1,8 @@
 package com.zenkaigym.ui.share
 
+import com.zenkaigym.domain.Titles
+import com.zenkaigym.domain.AppStyle
+import com.zenkaigym.data.entity.Sex
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -37,11 +40,11 @@ object WeekShare {
     private const val AO = 0xFF45C0EE.toInt()
     private const val DAIDAI = 0xFFFF9F43.toInt()
 
-    fun share(context: Context, stats: ProgressStats) {
+    fun share(context: Context, stats: ProgressStats, appStyle: AppStyle, sex: Sex, name: String?) {
         try {
             val dir = File(context.cacheDir, "shared").apply { mkdirs() }
             val file = File(dir, "zenkaigym-semana.png")
-            val bitmap = render(stats)
+            val bitmap = render(stats, appStyle, sex, name)
             file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
             bitmap.recycle()
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
@@ -59,7 +62,13 @@ object WeekShare {
         }
     }
 
-    fun render(s: ProgressStats): Bitmap {
+    /** Diminui a letra até o texto caber em [maxWidth] (nomes e títulos longos não invadem o emblema). */
+    private fun fit(paint: Paint, value: String, maxWidth: Float) {
+        val width = paint.measureText(value)
+        if (width > maxWidth) paint.textSize *= maxWidth / width
+    }
+
+    fun render(s: ProgressStats, appStyle: AppStyle = AppStyle.SHONEN, sex: Sex = Sex.MALE, name: String? = null): Bitmap {
         val bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         c.drawColor(PAPER)
@@ -102,7 +111,15 @@ object WeekShare {
         val first = s.weekFirstDay
         c.drawText(tr("SEMANA {0} – {1}", formatEpochDay(first), formatEpochDay(first + 6)), 80f, 200f, text)
 
-        // Emblema da patente.
+        // Nome de quem treinou (só quando informado).
+        name?.let {
+            text.color = INK
+            text.textSize = 44f
+            fit(text, it, 560f)
+            c.drawText(it, 80f, 258f, text)
+        }
+
+        // Emblema do título.
         val badge = RectF(cx - 150f, cy - 150f, cx + 150f, cy + 150f)
         fill.color = DAIDAI
         c.drawRoundRect(RectF(badge.left + 14, badge.top + 14, badge.right + 14, badge.bottom + 14), 28f, 28f, Paint(fill).apply { color = INK })
@@ -113,16 +130,18 @@ object WeekShare {
         text.typeface = black
         text.textSize = 200f
         text.textAlign = Paint.Align.CENTER
-        c.drawText(s.level.rank.kanji, cx, cy + 70f, text)
+        c.drawText(Titles.kanji(s.titles.main.tier), cx, cy + 70f, text)
         text.textAlign = Paint.Align.LEFT
 
-        // Nível, patente e XP.
+        // Nível, título e XP.
         text.textSize = 110f
         c.drawText(tr("NÍVEL {0}", s.level.level), 80f, 360f, text)
         text.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         text.textSize = 44f
         text.color = MUTED
-        c.drawText(s.level.rank.label.uppercase(), 84f, 420f, text)
+        val title = tr(Titles.name(appStyle, s.titles.main.tier, sex)).uppercase()
+        fit(text, title, 560f)
+        c.drawText(title, 84f, 420f, text)
         // Barra de XP.
         val bar = RectF(80f, 450f, 700f, 486f)
         fill.color = 0xFFE8E4DA.toInt()

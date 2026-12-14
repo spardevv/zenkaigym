@@ -1,5 +1,8 @@
 package com.zenkaigym.ui.screens
 
+import com.zenkaigym.ui.theme.Daidai
+import com.zenkaigym.domain.NameValidator
+import com.zenkaigym.ui.components.ZenDialog
 import com.zenkaigym.ui.components.IconText
 import com.zenkaigym.ui.components.ZenIcons
 import com.zenkaigym.ui.components.ZenFixedHeader
@@ -127,12 +130,16 @@ fun HomeScreen(viewModel: ZenViewModel, onNavigate: (String) -> Unit, showMenuSe
     val swapped by viewModel.workoutSwapped.collectAsStateWithLifecycle()
     val water by viewModel.waterToday.collectAsStateWithLifecycle()
     val waterGoal by viewModel.waterGoal.collectAsStateWithLifecycle()
+    val namePromptDismissed by viewModel.namePromptDismissed.collectAsStateWithLifecycle()
+    // Quem já usava o app antes de existir o nome é perguntado uma vez, num cartão que dá para dispensar.
+    val askName = profile?.let { it.name == null } == true && !namePromptDismissed
+    var editingName by remember { mutableStateOf(false) }
 
     // Se o conteúdo não couber (celular mais baixo, barra de 3 botões, letra maior), o Dojo se compacta uma vez:
     // tira os kanji dos músculos e aperta os espaços. A rolagem continua só como último recurso.
     val scroll = rememberScrollState()
     val layout = currentWindowLayout
-    var tight by remember(layout) { mutableStateOf(false) }
+    var tight by remember(layout, askName) { mutableStateOf(false) }
     // Espera a tela assentar (o título do treino se ajusta depois da primeira medida): se a sobra some nesse meio-tempo,
     // o efeito é cancelado e nada muda.
     LaunchedEffect(scroll.maxValue) {
@@ -145,7 +152,10 @@ fun HomeScreen(viewModel: ZenViewModel, onNavigate: (String) -> Unit, showMenuSe
     ZenPage {
       Column(Modifier.fillMaxSize()) {
         ZenFixedHeader(
-            tr("Dojo"), "道", subtitle = tr("Hoje · {0}", WEEK_DAYS_SHORT[dow - 1]),
+            tr("Dojo"), "道",
+            // A saudação ocupa o lugar do "Hoje": o Dojo não ganha nenhuma linha a mais.
+            subtitle = profile?.name?.let { tr("Bom treino, {0} · {1}", it, WEEK_DAYS_SHORT[dow - 1]) }
+                ?: tr("Hoje · {0}", WEEK_DAYS_SHORT[dow - 1]),
             trailing = if (showMenuSeal) ({ MenuSeal { onNavigate(Routes.MENU) } }) else ({})
         )
         Column(
@@ -200,6 +210,7 @@ fun HomeScreen(viewModel: ZenViewModel, onNavigate: (String) -> Unit, showMenuSe
                 val waterCard: @Composable () -> Unit = {
                     WaterCard(water, waterGoal, onAdd = { viewModel.addWater(Water.GLASS_ML) }, onUndo = { viewModel.addWater(-Water.GLASS_ML) })
                 }
+                if (askName) NamePrompt(onAnswer = { editingName = true }, onDismiss = viewModel::dismissNamePrompt)
                 // Água no topo; em telas largas, treino e refeição ficam lado a lado embaixo dela.
                 waterCard()
                 if (currentWindowLayout.twoColumns) {
@@ -247,6 +258,8 @@ fun HomeScreen(viewModel: ZenViewModel, onNavigate: (String) -> Unit, showMenuSe
         )
     }
 
+    if (editingName) NameDialog(onDismiss = { editingName = false }) { viewModel.saveName(it); editingName = false }
+
     addingExtra?.let { meal ->
         AddExtraDialog(
             mealName = tr(meal.meal.name),
@@ -256,6 +269,29 @@ fun HomeScreen(viewModel: ZenViewModel, onNavigate: (String) -> Unit, showMenuSe
             onFree = { name, kcal, protein -> viewModel.addFreeExtra(meal.meal.type, name, kcal, protein); addingExtra = null },
             onDismiss = { addingExtra = null }
         )
+    }
+}
+
+/** Convite discreto para informar o nome. */
+@Composable
+private fun NamePrompt(onAnswer: () -> Unit, onDismiss: () -> Unit) {
+    ZenCard(accent = Daidai) {
+        Text(tr("Como quer ser chamado?"), style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ZenButton(tr("Informar nome"), onAnswer, Modifier.weight(1f), accent = Daidai, fill = true, small = true)
+            ZenButton(tr("Agora não"), onDismiss, accent = Zen.p.card, small = true)
+        }
+    }
+}
+
+@Composable
+private fun NameDialog(onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var name by remember { mutableStateOf("") }
+    ZenDialog(tr("Como quer ser chamado?"), onDismiss, accent = Daidai) {
+        NameField(name, { name = it })
+        Spacer(Modifier.height(12.dp))
+        ZenButton(tr("Salvar"), { onSave(name) }, accent = Daidai, fill = true, enabled = NameValidator.clean(name) != null)
     }
 }
 

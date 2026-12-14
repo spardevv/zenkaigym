@@ -43,7 +43,7 @@ import com.zenkaigym.data.entity.WorkoutSwap
         WorkoutLog::class, SetLog::class, WorkoutSwap::class, MealExtra::class, WaterLog::class,
         Recipe::class, RecipeIngredient::class
     ],
-    version = 11,
+    version = 12,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -175,6 +175,13 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v12: nome do usuário no perfil (opcional). */
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE user_profile ADD COLUMN name TEXT")
+            }
+        }
+
         /** Põe os exercícios do catálogo no grupo, tipo e equipamento atuais e insere os que ainda não existem. */
         private fun syncCatalog(db: SupportSQLiteDatabase) {
             ExerciseCatalog.entries.forEach {
@@ -193,7 +200,7 @@ abstract class AppDatabase : RoomDatabase() {
         /** Abre (ou cria) o banco [name] com todas as migrações; usado também para ler um backup antes de importar. */
         fun open(context: Context, name: String): AppDatabase =
             Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, name)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
                 .addCallback(object : Callback() {
                     // Antes de qualquer leitura: um valor fora dos enums derrubaria o app a cada abertura.
                     override fun onOpen(db: SupportSQLiteDatabase) = repairCatalog(db)

@@ -82,7 +82,8 @@ fun ZenDialog(
     val maxBody = (layout.heightDp - layout.dialogChrome - if (footer != null) footerReserve else 0).coerceAtLeast(120).dp
     val scroll = rememberScrollState()
     // Entrada: a janela "salta" de um pouco menor, com leve quique, em vez de surgir de uma vez.
-    val enter = remember { Animatable(0f) }
+    val motion = LocalMotionEnabled.current
+    val enter = remember { Animatable(if (motion) 0f else 1f) }
     LaunchedEffect(Unit) { enter.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow)) }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         ZenCard(

@@ -1,5 +1,6 @@
 package com.zenkaigym.ui.components
 
+import com.zenkaigym.domain.MuscleFamily
 import androidx.compose.ui.graphics.Color
 import com.zenkaigym.data.entity.MuscleGroup
 import com.zenkaigym.ui.theme.Aka
@@ -17,4 +18,14 @@ fun MuscleGroup.color(): Color = when (this) {
     MuscleGroup.SHOULDERS_FRONT, MuscleGroup.SHOULDERS_SIDE, MuscleGroup.SHOULDERS_REAR -> Daidai
     MuscleGroup.BICEPS, MuscleGroup.TRICEPS, MuscleGroup.FOREARMS -> Sakura
     MuscleGroup.ABS, MuscleGroup.OBLIQUES, MuscleGroup.CARDIO -> Midori
+}
+
+/** Cor de cada família (a mesma dos músculos dela). */
+fun MuscleFamily.color(): Color = when (this) {
+    MuscleFamily.CHEST -> Aka
+    MuscleFamily.BACK -> Ao
+    MuscleFamily.LEGS -> Ki
+    MuscleFamily.SHOULDERS -> Daidai
+    MuscleFamily.ARMS -> Sakura
+    MuscleFamily.CORE -> Midori
 }

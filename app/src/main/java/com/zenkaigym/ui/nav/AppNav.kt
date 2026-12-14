@@ -1,5 +1,10 @@
 package com.zenkaigym.ui.nav
 
+import com.zenkaigym.ui.components.LocalHeaderNav
+import com.zenkaigym.ui.components.HeaderNav
+import androidx.navigation.NavBackStackEntry
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.runtime.CompositionLocalProvider
 import com.zenkaigym.domain.tr
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -65,6 +70,8 @@ import com.zenkaigym.ui.ZenViewModel
 import com.zenkaigym.ui.screens.DietScreen
 import com.zenkaigym.ui.screens.HomeScreen
 import com.zenkaigym.ui.screens.LevelUpScene
+import com.zenkaigym.ui.screens.TitleUpScene
+import com.zenkaigym.domain.TitleTiers
 import com.zenkaigym.ui.screens.MenuScreen
 import com.zenkaigym.ui.screens.ProfileScreen
 import com.zenkaigym.ui.screens.ProgressScreen
@@ -162,7 +169,12 @@ fun AppNav(viewModel: ZenViewModel) {
     // O nível é acompanhado o tempo todo: subir de nível em qualquer tela dispara a comemoração.
     val stats by viewModel.progressStats.collectAsStateWithLifecycle()
     val levelUp by viewModel.levelUp.collectAsStateWithLifecycle()
+    val titleUp by viewModel.titleUp.collectAsStateWithLifecycle()
+    val style by viewModel.style.collectAsStateWithLifecycle()
+    val profile by viewModel.profile.collectAsStateWithLifecycle()
     LaunchedEffect(stats?.level?.level) { stats?.level?.level?.let(viewModel::observeLevel) }
+    val titleTiers = stats?.titles?.let(TitleTiers::of)
+    LaunchedEffect(titleTiers) { stats?.titles?.let(viewModel::observeTitles) }
 
     val layout = currentWindowLayout
 
@@ -170,6 +182,9 @@ fun AppNav(viewModel: ZenViewModel) {
     LaunchedEffect(layout.useRail) {
         if (layout.useRail && navController.currentDestination?.route == Routes.MENU) go(Routes.HOME)
     }
+
+    // Atalhos do topo das telas; em telas largas a coluna lateral faz o papel do menu.
+    val headerNav = HeaderNav(toDojo = { go(Routes.HOME) }, toMenu = if (layout.useRail) null else ({ go(Routes.MENU) }))
 
     // Com o modo treino aberto por cima, as telas de baixo saem da árvore de acessibilidade (o TalkBack não chega nelas).
     val trainingShown = trainingActive && trainingDay != null
@@ -180,43 +195,50 @@ fun AppNav(viewModel: ZenViewModel) {
         Column(Modifier.weight(1f).fillMaxHeight().background(Zen.p.bg).imePadding()) {
             // A barra de navegação do sistema (3 botões) não pode cobrir o fim das telas.
             Box(Modifier.weight(1f).statusBarsPadding().navigationBarsPadding()) {
-                NavHost(
-                    navController,
-                    startDestination = Routes.HOME,
-                    // Entrar desliza da direita; voltar (e a volta ao Dojo) desliza da esquerda.
-                    enterTransition = { if (motion) tabEnter(if (targetState.destination.route == Routes.HOME) -1 else 1) else EnterTransition.None },
-                    exitTransition = { if (motion) tabExit(if (targetState.destination.route == Routes.HOME) -1 else 1) else ExitTransition.None },
-                    popEnterTransition = { if (motion) tabEnter(-1) else EnterTransition.None },
-                    popExitTransition = { if (motion) tabExit(-1) else ExitTransition.None }
-                ) {
-                    composable(Routes.HOME) { HomeScreen(viewModel, onNavigate = ::go, showMenuSeal = !layout.useRail) }
-                    composable(Routes.MENU) { MenuScreen(viewModel, onOpen = ::go, onClose = { go(Routes.HOME) }) }
-                    composable(Routes.WORKOUT) { WorkoutScreen(viewModel, onBack = { go(Routes.HOME) }) }
-                    composable(Routes.DIET) {
-                        DietScreen(viewModel, onBack = { go(Routes.HOME) })
+                CompositionLocalProvider(LocalHeaderNav provides headerNav) {
+                    NavHost(
+                        navController,
+                        startDestination = Routes.HOME,
+                        // Entrar desliza da direita; voltar (e a volta ao Dojo) desliza da esquerda.
+                        enterTransition = { if (motion) tabEnter(if (goingBack()) -1 else 1) else EnterTransition.None },
+                        exitTransition = { if (motion) tabExit(if (goingBack()) -1 else 1) else ExitTransition.None },
+                        popEnterTransition = { if (motion) tabEnter(-1) else EnterTransition.None },
+                        popExitTransition = { if (motion) tabExit(-1) else ExitTransition.None }
+                    ) {
+                        composable(Routes.HOME) { HomeScreen(viewModel, onNavigate = ::go, showMenuSeal = !layout.useRail) }
+                        composable(Routes.MENU) { MenuScreen(viewModel, onOpen = ::go, onClose = { go(Routes.HOME) }) }
+                        composable(Routes.WORKOUT) { WorkoutScreen(viewModel, onBack = { go(Routes.HOME) }) }
+                        composable(Routes.DIET) {
+                            DietScreen(viewModel, onBack = { go(Routes.HOME) })
+                        }
+                        composable(Routes.PROFILE) {
+                            ProfileScreen(viewModel, onBack = { go(Routes.HOME) })
+                        }
+                        composable(Routes.PROGRESS) { ProgressScreen(viewModel, onBack = { go(Routes.HOME) }) }
+                        composable(Routes.SETTINGS) { SettingsScreen(viewModel, onBack = { go(Routes.HOME) }) }
                     }
-                    composable(Routes.PROFILE) {
-                        ProfileScreen(viewModel, onBack = { go(Routes.HOME) })
-                    }
-                    composable(Routes.PROGRESS) { ProgressScreen(viewModel, onBack = { go(Routes.HOME) }) }
-                    composable(Routes.SETTINGS) { SettingsScreen(viewModel, onBack = { go(Routes.HOME) }) }
                 }
             }
         }
       }
         AnimatedVisibility(
             visible = trainingShown,
-            enter = slideInVertically(tween(320)) { it } + fadeIn(tween(200)),
-            exit = slideOutVertically(tween(260)) { it } + fadeOut(tween(200))
+            enter = if (motion) slideInVertically(tween(320)) { it } + fadeIn(tween(200)) else EnterTransition.None,
+            exit = if (motion) slideOutVertically(tween(260)) { it } + fadeOut(tween(200)) else ExitTransition.None
         ) {
             // Guarda o último dia mostrado para a animação de saída não ficar sem conteúdo.
             var shown by remember { mutableStateOf(trainingDay) }
             if (trainingDay != null) shown = trainingDay
             shown?.let { TrainSessionScreen(it, viewModel, onClose = viewModel::stopTraining) }
         }
-        // Subida de nível: comemora fora do modo treino (para não atrapalhar a série), por cima das telas.
+        // Novo título e subida de nível: comemora fora do modo treino (para não atrapalhar a série),
+        // por cima das telas; um de cada vez, o título primeiro.
         if (!trainingActive) {
-            levelUp?.let { up -> LevelUpScene(up, onDismiss = viewModel::dismissLevelUp) }
+            val newTitle = titleUp
+            if (newTitle != null) TitleUpScene(newTitle, style, profile, onDismiss = viewModel::dismissTitleUp)
+            else levelUp?.let { up ->
+                stats?.titles?.let { LevelUpScene(up, it, style, profile, onDismiss = viewModel::dismissLevelUp) }
+            }
         }
         // As confirmações ficam por cima de tudo, inclusive do modo treino.
         FeedbackHost(busy, message, Modifier.align(Alignment.TopCenter).statusBarsPadding())
@@ -280,4 +302,10 @@ private fun SideRail(current: String, width: Dp, compact: Boolean, onSelect: (St
         }
         Box(Modifier.fillMaxHeight().width(3.dp).background(p.border))
     }
+}
+
+/** Voltar ao Dojo, ou de uma tela para o menu: a animação vem da esquerda. */
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.goingBack(): Boolean {
+    val target = targetState.destination.route
+    return target == Routes.HOME || (target == Routes.MENU && initialState.destination.route != Routes.HOME)
 }

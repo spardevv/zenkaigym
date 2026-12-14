@@ -1,5 +1,6 @@
 package com.zenkaigym.ui
 
+import androidx.compose.ui.test.performScrollTo
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -102,11 +103,26 @@ class NavigationUiTest {
             openMenu()
             rule.onNodeWithText(tile).performClick()
             waitForText(subtitle)
-            rule.onNodeWithText("DOJO").performClick()
+            rule.onNodeWithContentDescription("Ir para o Dojo").performClick()
             rule.waitUntil(5_000) { rule.onAllNodes(hasContentDescription("Abrir menu")).fetchSemanticsNodes().isNotEmpty() }
             rule.waitForIdle()
             rule.onNodeWithContentDescription("Abrir menu").assertIsDisplayed()
         }
+    }
+
+    @Test fun telaAbertaVoltaParaOMenu() {
+        start(); openMenu(); rule.onNodeWithText("TREINO").performClick(); waitForText("Dias, horários e ficha")
+        rule.onNodeWithContentDescription("Voltar para o menu").performClick()
+        waitForText("Para onde agora?")
+        rule.waitUntil(5_000) { rule.onAllNodesWithTextCount("Dias, horários e ficha") == 0 }
+    }
+
+    @Test fun subPaginaDosAjustesTambemLevaAoDojo() {
+        start(); openMenu(); rule.onNodeWithText("AJUSTES").performClick(); waitForText("Estilo, treino, dados e app")
+        rule.onNodeWithText("Sobre").performScrollTo().performClick()
+        waitForText("Aviso de saúde".uppercase())
+        rule.onNodeWithContentDescription("Ir para o Dojo").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodes(hasContentDescription("Abrir menu")).fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test fun menuSemDadosMostraMarcadores() {
@@ -156,6 +172,8 @@ class NavigationUiTest {
         start(wide = true)
         assertEquals(0, rule.onAllNodes(hasContentDescription("Abrir menu")).fetchSemanticsNodes().size)
         rule.onNodeWithText("TREINO").performClick(); waitForText("Dias, horários e ficha")
+        // Sem tela de menu não há para onde voltar além do Dojo.
+        assertEquals(0, rule.onAllNodes(hasContentDescription("Voltar para o menu")).fetchSemanticsNodes().size)
         Espresso.pressBack()
         rule.waitUntil(5_000) { rule.onAllNodesWithTextCount("Dias, horários e ficha") == 0 }
         assertEquals(0, rule.onAllNodesWithTextCount("Dias, horários e ficha"))

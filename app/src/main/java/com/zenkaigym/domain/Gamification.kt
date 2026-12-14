@@ -107,12 +107,8 @@ object Shields {
 
 // ---- Subida de nível ---------------------------------------------------------------------------------------
 
-/** Mudança de nível para a cena de comemoração; [rankUp] quando a patente também mudou. */
+/** Mudança de nível para a cena de comemoração. */
 data class LevelUp(val fromLevel: Int, val toLevel: Int) {
-    val fromRank: Rank get() = Rank.of(fromLevel)
-    val toRank: Rank get() = Rank.of(toLevel)
-    val rankUp: Boolean get() = toRank != fromRank
-
     companion object {
         /** Compara o último nível já comemorado com o atual; null se não subiu (ou se ainda não havia referência). */
         fun detect(lastSeen: Int, current: Int): LevelUp? =

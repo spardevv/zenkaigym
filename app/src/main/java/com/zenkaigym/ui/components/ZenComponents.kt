@@ -165,7 +165,8 @@ fun ZenButton(
                 .clip(look.shape)
                 .background(background)
                 .border(look.border, p.border, look.shape)
-                .defaultMinSize(minWidth = if (text.isEmpty()) MIN_TOUCH else 0.dp, minHeight = MIN_TOUCH)
+                // Só ícone ou um caractere (ex.: 道): largura mínima de um alvo de toque.
+                .defaultMinSize(minWidth = if (text.length <= 1) MIN_TOUCH else 0.dp, minHeight = MIN_TOUCH)
                 .clickable(interaction, null, enabled = enabled, role = Role.Button, onClick = onClick)
                 .padding(horizontal = if (small) 10.dp else 16.dp, vertical = if (small) 7.dp else 12.dp),
             contentAlignment = Alignment.Center

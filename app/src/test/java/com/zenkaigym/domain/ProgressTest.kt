@@ -66,18 +66,19 @@ class ProgressTest {
     }
 
     @Test
-    fun patentes_sobemComONivel() {
-        assertEquals(Rank.NOVICE, Rank.of(1))
-        assertEquals(Rank.APPRENTICE, Rank.of(3))
-        assertEquals(Rank.WARRIOR, Rank.of(5))
-        assertEquals(Rank.VETERAN, Rank.of(8))
-        assertEquals(Rank.MASTER, Rank.of(12))
-        assertEquals(Rank.LEGEND, Rank.of(30))
-    }
-
-    @Test
     fun xp_somaCadaAcao() {
         assertEquals(100 + 5 * 3 + 10 * 2 + 25 + 15, XpRules.total(sessions = 1, sets = 3, meals = 2, records = 1, weights = 1))
+    }
+
+    // ---- Títulos ----
+
+    @Test
+    fun titulos_saemDasSeriesERecordes() {
+        val sets = listOf(set(today - 1, 1, 0, 10, 40.0), set(today, 1, 0, 10, 45.0))
+        val s = Progress.compute(input(sets = sets))
+        assertEquals(7.0, s.titles.groups.getValue(MuscleFamily.CHEST).points, 0.001) // 2 séries + 1 recorde
+        assertEquals(0.0, s.titles.groups.getValue(MuscleFamily.LEGS).points, 0.001)
+        assertEquals(7.0 / 6, s.titles.main.points, 0.001)
     }
 
     // ---- Treino ----

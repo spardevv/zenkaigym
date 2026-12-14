@@ -82,7 +82,7 @@ fun HistoryDetail(exercise: Exercise, viewModel: ZenViewModel, onBack: () -> Uni
     fun value(v: Double) = if (byLoad) "${kgLabel(v)} kg" else tr("{0} reps", v.toInt())
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        HeaderBar(onBack, backLabel = tr("Treino"))
+        HeaderBar(onBack, backLabel = tr("Treino"), showDojo = false)
         Column {
             Text(tr(exercise.name), style = MaterialTheme.typography.headlineSmall)
             Text(exercise.group.label, color = Zen.p.muted, style = MaterialTheme.typography.bodyMedium)

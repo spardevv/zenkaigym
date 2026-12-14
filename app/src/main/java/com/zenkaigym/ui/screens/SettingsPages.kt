@@ -238,7 +238,7 @@ fun AboutPage(onReplayIntro: () -> Unit) {
         SectionTitle(tr("Privacidade"), accent = Ao)
         Spacer(Modifier.height(6.dp))
         Text(
-            tr("Não há conta, anúncios, rastreamento nem coleta de dados. Seus dados não saem do aparelho e não vão para backup na nuvem. Ao apagar os dados ou desinstalar o app, tudo é perdido."),
+            tr("Não há conta, anúncios, rastreamento nem coleta de dados. Seus dados, inclusive o nome, ficam só no aparelho e não vão para backup na nuvem; eles só saem quando você compartilha ou exporta. Ao apagar os dados ou desinstalar o app, tudo é perdido."),
             color = Zen.p.muted
         )
         Spacer(Modifier.height(10.dp))

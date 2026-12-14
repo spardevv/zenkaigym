@@ -1,8 +1,6 @@
 package com.zenkaigym.domain
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -109,15 +107,5 @@ class GamificationTest {
         assertNull(LevelUp.detect(lastSeen = 4, current = 4))
         assertNull(LevelUp.detect(lastSeen = 6, current = 4))
         assertEquals(LevelUp(4, 5), LevelUp.detect(lastSeen = 4, current = 5))
-    }
-
-    @Test
-    fun subida_patenteMudaNasFaixasDeNivel() {
-        assertFalse(LevelUp(3, 4).rankUp) // Aprendiz → Aprendiz
-        val up = LevelUp(4, 5)
-        assertTrue(up.rankUp)
-        assertEquals(Rank.APPRENTICE, up.fromRank)
-        assertEquals(Rank.WARRIOR, up.toRank)
-        assertNotEquals(up.fromRank.kanji, up.toRank.kanji)
     }
 }

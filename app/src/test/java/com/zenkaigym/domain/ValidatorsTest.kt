@@ -105,4 +105,27 @@ class FoodValidatorTest {
     fun caloriesCannotExceed900Per100g() {
         assertTrue(invalid("Impossível", "901", "10", "10", "10").contains("900"))
     }
+
+    // ---- Nome ----
+
+    @Test
+    fun nome_eOpcionalEAparado() {
+        assertEquals("Ana", NameValidator.clean("  Ana  "))
+        assertEquals("Ana Maria", NameValidator.clean("Ana   Maria"))
+        assertEquals(null, NameValidator.clean("   "))
+        assertEquals(null, NameValidator.clean(""))
+    }
+
+    @Test
+    fun nome_perdeQuebrasControlesEInversoresDeTexto() {
+        assertEquals("Ana Maria", NameValidator.clean("Ana\nMaria"))
+        assertEquals("Ana", NameValidator.clean("A\u0000n\u202Ea\u2066"))
+    }
+
+    @Test
+    fun nome_temNoMaximo24SemCortarEmojiAoMeio() {
+        assertEquals("a".repeat(24), NameValidator.clean("a".repeat(500)))
+        val cut = NameValidator.clean("a".repeat(23) + "💪💪")!!
+        assertEquals("a".repeat(23) + "💪", cut)
+    }
 }

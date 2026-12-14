@@ -1,5 +1,12 @@
 package com.zenkaigym.ui.screens
 
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.fillMaxWidth
+import com.zenkaigym.ui.theme.Daidai
+import com.zenkaigym.ui.components.KanjiBadge
+import com.zenkaigym.domain.Titles
+import com.zenkaigym.domain.NameValidator
+import com.zenkaigym.domain.AppStyle
 import androidx.compose.foundation.layout.fillMaxSize
 import com.zenkaigym.ui.components.ZenFixedHeader
 import com.zenkaigym.ui.components.HeaderBar
@@ -50,17 +57,22 @@ import kotlin.math.abs
 @Composable
 fun ProfileScreen(viewModel: ZenViewModel, onBack: () -> Unit) {
     val profile by viewModel.profile.collectAsStateWithLifecycle()
+    val stats by viewModel.progressStats.collectAsStateWithLifecycle()
+    val style by viewModel.style.collectAsStateWithLifecycle()
+
+    // O nome é salvo à parte: mudar só ele não pode apagar o que está sendo editado no formulário.
+    val body = profile?.copy(name = null)
 
     // O formulário recomeça do perfil salvo sempre que ele muda (ao salvar ou ao registrar um peso novo).
-    var height by rememberSaveable(profile) { mutableStateOf(profile?.heightCm?.toString() ?: "") }
-    var weight by rememberSaveable(profile) { mutableStateOf(profile?.weightKg?.let { "%.1f".format(it) } ?: "") }
-    var age by rememberSaveable(profile) { mutableStateOf(profile?.age?.toString() ?: "") }
-    var sex by rememberSaveable(profile) { mutableStateOf(profile?.sex ?: Sex.MALE) }
-    var goal by rememberSaveable(profile) { mutableStateOf(profile?.goal ?: Goal.MAINTAIN) }
-    var prefs by remember(profile) {
+    var height by rememberSaveable(body) { mutableStateOf(profile?.heightCm?.toString() ?: "") }
+    var weight by rememberSaveable(body) { mutableStateOf(profile?.weightKg?.let { "%.1f".format(it) } ?: "") }
+    var age by rememberSaveable(body) { mutableStateOf(profile?.age?.toString() ?: "") }
+    var sex by rememberSaveable(body) { mutableStateOf(profile?.sex ?: Sex.MALE) }
+    var goal by rememberSaveable(body) { mutableStateOf(profile?.goal ?: Goal.MAINTAIN) }
+    var prefs by remember(body) {
         mutableStateOf(profile?.let { TrainingChoices(it.level, it.cardio, it.focus, it.equipment) } ?: TrainingChoices())
     }
-    var error by remember(profile) { mutableStateOf<String?>(null) }
+    var error by remember(body) { mutableStateOf<String?>(null) }
 
     // Sem perfil ainda, salvar é sempre possível; com perfil, só quando algo mudou.
     val changed = profile?.let { saved ->
@@ -92,6 +104,9 @@ fun ProfileScreen(viewModel: ZenViewModel, onBack: () -> Unit) {
                 .padding(start = currentWindowLayout.gutter, end = currentWindowLayout.gutter, top = 4.dp, bottom = currentWindowLayout.gutter),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            profile?.let { saved ->
+                IdentityCard(saved, stats?.titles?.main?.tier, style, viewModel::saveName)
+            }
             ZenCard(accent = Sakura, entranceIndex = 0) {
                 SectionTitle(tr("Corpo"), accent = Sakura)
                 Spacer(Modifier.height(10.dp))
@@ -141,6 +156,44 @@ fun ProfileScreen(viewModel: ZenViewModel, onBack: () -> Unit) {
         }
       }
     }
+}
+
+/** Quem é você: nome (opcional) e o título principal conquistado. */
+@Composable
+private fun IdentityCard(profile: UserProfile, tier: Int?, style: AppStyle, onSaveName: (String) -> Unit) {
+    var name by rememberSaveable(profile.name) { mutableStateOf(profile.name.orEmpty()) }
+    val changed = NameValidator.clean(name) != profile.name
+    ZenCard(accent = Daidai, entranceIndex = 0) {
+        if (tier != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                KanjiBadge(Titles.kanji(tier), color = Daidai, size = 56.dp)
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    profile.name?.let { Text(it, style = MaterialTheme.typography.headlineSmall) }
+                    Text(tr(Titles.name(style, tier, profile.sex)).uppercase(), color = Zen.p.muted, style = MaterialTheme.typography.labelLarge)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+        NameField(name, { name = it })
+        AnimatedVisibility(changed, enter = Reveal, exit = Conceal) {
+            ZenButton(tr("Salvar nome"), { onSaveName(name) }, Modifier.padding(top = 10.dp), accent = Daidai, fill = true, small = true)
+        }
+    }
+}
+
+/** Campo do nome, limitado ao tamanho aceito. */
+@Composable
+internal fun NameField(name: String, onName: (String) -> Unit, modifier: Modifier = Modifier, imeAction: ImeAction = ImeAction.Done) {
+    ZenField(
+        tr("Como quer ser chamado? (opcional)"), name,
+        { if (it.codePointCount(0, it.length) <= NameValidator.MAX_LENGTH) onName(it) },
+        modifier.fillMaxWidth(), imeAction = imeAction
+    )
+    Spacer(Modifier.height(4.dp))
+    Text(
+        tr("Fica só neste aparelho; aparece no resumo que você compartilhar."),
+        color = Zen.p.muted, style = MaterialTheme.typography.labelSmall
+    )
 }
 
 @Composable

@@ -8,7 +8,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** A v11 (receitas) abre bancos e backups da v10 sem perder dados. */
+/** Cada versão nova do banco abre bancos e backups da anterior sem perder dados. */
 @RunWith(AndroidJUnit4::class)
 class MigrationTest {
     private val name = "migration-test.db"
@@ -30,6 +30,20 @@ class MigrationTest {
             db.execSQL("INSERT INTO recipe (foodId, yieldGrams, steps, storage, mealTypes, catalogKey) VALUES (1, 1440, '', '', 'BREAKFAST', 'torta_frango')")
             db.execSQL("INSERT INTO recipe_ingredient (recipeId, foodId, grams) VALUES (1, 1, 100)")
             db.query("SELECT COUNT(*) FROM recipe_ingredient").use { c -> c.moveToFirst(); assertEquals(1, c.getInt(0)) }
+        }
+    }
+
+    @Test
+    fun v11ParaV12CriaONomeVazioEMantemOPerfil() {
+        helper.createDatabase(name, 11).use { db ->
+            db.execSQL("INSERT INTO user_profile (id, heightCm, weightKg, age, sex, goal, level, cardio, focus, equipment) VALUES (1, 175, 72.5, 30, 'MALE', 'MAINTAIN', 'INTERMEDIATE', 'NONE', 'BALANCED', 'GYM')")
+        }
+        helper.runMigrationsAndValidate(name, 12, true, AppDatabase.MIGRATION_11_12).use { db ->
+            db.query("SELECT heightCm, name FROM user_profile WHERE id = 1").use { c ->
+                c.moveToFirst()
+                assertEquals(175, c.getInt(0))
+                assertEquals(true, c.isNull(1))
+            }
         }
     }
 }

@@ -48,9 +48,10 @@ class SetupUiTest {
 
     private fun fill(height: String, weight: String, age: String) {
         val fields = rule.onAllNodes(hasSetTextAction())
-        fields[0].performTextInput(height)
-        fields[1].performTextInput(weight)
-        fields[2].performTextInput(age)
+        // O primeiro campo é o nome, que é opcional.
+        fields[1].performTextInput(height)
+        fields[2].performTextInput(weight)
+        fields[3].performTextInput(age)
     }
 
     @Test fun camposVaziosMostramErroDeAltura() {
@@ -87,7 +88,18 @@ class SetupUiTest {
         val profile = runBlocking { app.repo.profile.first() }
         assertEquals(175, profile?.heightCm)
         assertEquals(72.5, profile?.weightKg ?: 0.0, 0.0)
+        assertEquals(null, profile?.name)
         assertTrue(app.viewModel.showSetup.value)
+    }
+
+    @Test fun nomeInformadoEGuardadoNoPerfil() {
+        start()
+        rule.onAllNodes(hasSetTextAction())[0].performTextInput("  Ana  ")
+        fill("175", "72,5", "30")
+        rule.onNodeWithText("CONTINUAR").performClick()
+        rule.onNodeWithText("MONTAR MEU TREINO").performClick()
+        rule.waitUntil(10_000) { runBlocking { app.repo.profile.first()?.name } != null }
+        assertEquals("Ana", runBlocking { app.repo.profile.first() }?.name)
     }
 
     @Test fun etapaSeguinteAbreNoTopoMesmoComAAnteriorRolada() {

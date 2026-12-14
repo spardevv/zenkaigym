@@ -6,7 +6,7 @@ object IntroPages {
     val all: List<IntroPage> get() = listOf(
         IntroPage(
             "禅", tr("Bem-vindo ao Zenkaigym"),
-            tr("Treino e dieta com a disciplina de um mestre e a energia de um shonen. Seus dados ficam salvos só neste aparelho, de forma local: sem login, sem internet e sem enviar nada para fora.")
+            tr("Treino e dieta com a disciplina de um mestre e a energia de um shonen. Seus dados ficam salvos só neste aparelho, de forma local: sem login, sem anúncios e sem rastreamento; eles só saem quando você compartilha.")
         ),
         IntroPage(
             "己", tr("Conte quem você é"),

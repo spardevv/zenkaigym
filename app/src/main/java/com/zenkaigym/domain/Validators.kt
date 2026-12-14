@@ -77,3 +77,24 @@ object ExtraValidator {
         return ExtraValidation.Valid(name.trim(), k, p)
     }
 }
+
+/** Nome pelo qual o usuário quer ser chamado: opcional, numa linha só e curto. */
+object NameValidator {
+    const val MAX_LENGTH = 24
+
+    /** Inversores de direção de texto, que bagunçariam a tela e o cartão compartilhado. */
+    private val BIDI = setOf('\u200E', '\u200F', '\u202A', '\u202B', '\u202C', '\u202D', '\u202E', '\u2066', '\u2067', '\u2068', '\u2069')
+
+    /** Texto limpo, ou null quando não sobra nada. */
+    fun clean(raw: String): String? {
+        val text = raw.map { if (it.isWhitespace()) ' ' else it }
+            .filterNot { it.isISOControl() || it in BIDI }
+            .joinToString("")
+            .replace(Regex(" {2,}"), " ")
+            .trim()
+        // Corta por caractere visível (code point) para não partir um emoji ao meio.
+        val cut = if (text.codePointCount(0, text.length) <= MAX_LENGTH) text
+        else text.substring(0, text.offsetByCodePoints(0, MAX_LENGTH)).trimEnd()
+        return cut.ifEmpty { null }
+    }
+}

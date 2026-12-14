@@ -1,5 +1,6 @@
 package com.zenkaigym.data.repo
 
+import com.zenkaigym.domain.NameValidator
 import com.zenkaigym.domain.tr
 import android.content.Context
 import android.net.Uri
@@ -148,13 +149,22 @@ class ZenRepository(
                     targetKcal = old?.targetKcal,
                     targetProtein = old?.targetProtein,
                     targetCarbs = old?.targetCarbs,
-                    targetFat = old?.targetFat
+                    targetFat = old?.targetFat,
+                    // O nome tem o próprio salvamento (saveName), para não remontar treino e dieta à toa.
+                    name = if (old != null) old.name else profile.name
                 )
             )
             if (old == null || old.weightKg != profile.weightKg) {
                 profileDao.insertWeight(WeightEntry(epochDay = todayEpochDay(), weightKg = profile.weightKg))
             }
             if (availability != null) profileDao.upsertAvailability(availability)
+        }
+    }
+
+    suspend fun saveName(raw: String?) {
+        db.withTransaction {
+            val current = profileDao.getProfile() ?: return@withTransaction
+            profileDao.upsertProfile(current.copy(name = raw?.let(NameValidator::clean)))
         }
     }
 
