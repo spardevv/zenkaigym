@@ -1,5 +1,6 @@
 package com.zenkaigym.ui
 
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollTo
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
@@ -123,6 +124,17 @@ class NavigationUiTest {
         waitForText("Aviso de saúde".uppercase())
         rule.onNodeWithContentDescription("Ir para o Dojo").performClick()
         rule.waitUntil(5_000) { rule.onAllNodes(hasContentDescription("Abrir menu")).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun cartaoDeNivelMostraOndeVoceEsta() {
+        start(setup = { withLoggedSet() })
+        openMenu(); rule.onNodeWithText("EVOLUÇÃO").performClick(); waitForText("Treino, dieta, peso e conquistas")
+        rule.onNodeWithText("NÍVEL ", substring = true).performClick()
+        waitForText("VOCÊ ESTÁ NO")
+        // Mostra também o título de cada grupo.
+        rule.onNode(hasText("VOCÊ ESTÁ NO") and hasText("Core")).assertExists()
+        rule.onNodeWithText("CONTINUAR").performScrollTo().performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTextCount("VOCÊ ESTÁ NO") == 0 }
     }
 
     @Test fun menuSemDadosMostraMarcadores() {

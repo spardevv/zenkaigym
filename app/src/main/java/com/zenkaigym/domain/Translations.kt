@@ -1177,6 +1177,9 @@ object Translations {
         "Não há conta, anúncios, rastreamento nem coleta de dados. Seus dados, inclusive o nome, ficam só no aparelho e não vão para backup na nuvem; eles só saem quando você compartilha ou exporta. Ao apagar os dados ou desinstalar o app, tudo é perdido.", "No account, ads, tracking or data collection. Your data, including your name, stays on the device and is not backed up to the cloud; it only leaves when you share or export it. Deleting the data or uninstalling the app erases everything.", "アカウント、広告、トラッキング、データ収集はありません。名前を含むデータは端末内だけに保存され、クラウドにはバックアップされません。共有や書き出しをしたときだけ外に出ます。データ削除やアンインストールですべて消えます。",
         "Voltar para o menu", "Back to menu", "メニューに戻る",
         "Ir para o Dojo", "Go to the Dojo", "道場へ",
+        "VOCÊ ESTÁ NO", "YOU ARE AT", "現在のあなた",
+        "[SISTEMA] Status atual", "[SYSTEM] Current status", "[システム] 現在のステータス",
+        "Toque para ver sua evolução", "Tap to see your progress", "タップして成長を見る",
     )
 
     val en: Map<String, String> = build(1)

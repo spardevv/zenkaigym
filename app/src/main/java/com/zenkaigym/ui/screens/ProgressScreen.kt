@@ -1,5 +1,16 @@
 package com.zenkaigym.ui.screens
 
+import com.zenkaigym.ui.components.LocalMotionEnabled
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.State
+import androidx.compose.foundation.layout.width
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.RepeatMode
 import kotlin.math.floor
 import com.zenkaigym.ui.components.color
 import com.zenkaigym.domain.Titles
@@ -153,7 +164,7 @@ fun ProgressScreen(viewModel: ZenViewModel, onBack: () -> Unit) {
                     if (s == null) {
                         Text(tr("Carregando…"), color = Zen.p.muted)
                     } else when (tab) {
-                        ProgressTab.SUMMARY -> SummaryTab(s, style, profile, onSeeAchievements = { tabIndex = ProgressTab.ACHIEVEMENTS.ordinal; historyId = null })
+                        ProgressTab.SUMMARY -> SummaryTab(s, style, profile, onShowLevel = viewModel::showLevel, onSeeAchievements = { tabIndex = ProgressTab.ACHIEVEMENTS.ordinal; historyId = null })
                         ProgressTab.TRAINING -> TrainingTab(s, viewModel, historyId, onOpenHistory = { historyId = it }, onCloseHistory = { historyId = null })
                         ProgressTab.DIET -> DietTab(s, clock.epochDay)
                         ProgressTab.WEIGHT -> WeightTab(s, weights, viewModel::addWeight, viewModel::editWeight, viewModel::removeWeight)
@@ -170,9 +181,9 @@ fun ProgressScreen(viewModel: ZenViewModel, onBack: () -> Unit) {
 
 /** Nível, título principal e barra de XP. */
 @Composable
-private fun LevelCard(level: LevelInfo, main: TitleInfo, style: AppStyle, sex: Sex, modifier: Modifier = Modifier) {
+private fun LevelCard(level: LevelInfo, main: TitleInfo, style: AppStyle, sex: Sex, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val p = Zen.p
-    ZenCard(modifier, accent = Daidai, entranceIndex = 0) {
+    ZenCard(modifier, accent = Daidai, entranceIndex = 0, onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             KanjiBadge(Titles.kanji(main.tier), color = Daidai, size = 56.dp)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
@@ -188,6 +199,29 @@ private fun LevelCard(level: LevelInfo, main: TitleInfo, style: AppStyle, sex: S
             tr("{0} / {1} XP para o nível {2}", level.xpIntoLevel, level.xpForNext, level.level + 1),
             color = p.muted, style = MaterialTheme.typography.labelSmall
         )
+        Spacer(Modifier.height(10.dp))
+        TapHint(tr("Toque para ver sua evolução"), Daidai)
+    }
+}
+
+/** Faixa que diz que o cartão abre alguma coisa; a seta vai e volta (parada com as animações desligadas). */
+@Composable
+private fun TapHint(text: String, accent: Color) {
+    val nudge: State<Float> = if (LocalMotionEnabled.current) {
+        rememberInfiniteTransition(label = "tap-hint").animateFloat(
+            0f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "tap-hint-arrow"
+        )
+    } else remember { mutableFloatStateOf(0f) }
+    Row(
+        Modifier.fillMaxWidth().clip(Zen.look.smallShape).background(accent)
+            .border(Zen.look.border, Zen.p.border, Zen.look.smallShape)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(text, color = Sumi, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Black)
+        Spacer(Modifier.width(8.dp))
+        // O deslocamento é lido só no desenho, sem recompor a cada quadro.
+        ZenIcon(ZenIcons.ChevronRight, size = 18.dp, color = Sumi, modifier = Modifier.graphicsLayer { translationX = nudge.value * 5.dp.toPx() })
     }
 }
 
@@ -247,10 +281,10 @@ private fun TitlesCard(titles: TitleBoard, style: AppStyle, sex: Sex) {
 // ---- Resumo ----
 
 @Composable
-private fun SummaryTab(s: ProgressStats, style: AppStyle, profile: UserProfile?, onSeeAchievements: () -> Unit) {
+private fun SummaryTab(s: ProgressStats, style: AppStyle, profile: UserProfile?, onShowLevel: () -> Unit, onSeeAchievements: () -> Unit) {
     val context = LocalContext.current
     val sex = profile?.sex ?: Sex.MALE
-    LevelCard(s.level, s.titles.main, style, sex)
+    LevelCard(s.level, s.titles.main, style, sex, onShowLevel)
     WeekCard(s)
     ChallengesCard(s)
     TitlesCard(s.titles, style, sex)

@@ -69,6 +69,7 @@ import androidx.navigation.compose.rememberNavController
 import com.zenkaigym.ui.ZenViewModel
 import com.zenkaigym.ui.screens.DietScreen
 import com.zenkaigym.ui.screens.HomeScreen
+import com.zenkaigym.ui.screens.CurrentLevelScene
 import com.zenkaigym.ui.screens.LevelUpScene
 import com.zenkaigym.ui.screens.TitleUpScene
 import com.zenkaigym.domain.TitleTiers
@@ -170,6 +171,7 @@ fun AppNav(viewModel: ZenViewModel) {
     val stats by viewModel.progressStats.collectAsStateWithLifecycle()
     val levelUp by viewModel.levelUp.collectAsStateWithLifecycle()
     val titleUp by viewModel.titleUp.collectAsStateWithLifecycle()
+    val levelPreview by viewModel.levelPreview.collectAsStateWithLifecycle()
     val style by viewModel.style.collectAsStateWithLifecycle()
     val profile by viewModel.profile.collectAsStateWithLifecycle()
     LaunchedEffect(stats?.level?.level) { stats?.level?.level?.let(viewModel::observeLevel) }
@@ -236,9 +238,10 @@ fun AppNav(viewModel: ZenViewModel) {
         if (!trainingActive) {
             val newTitle = titleUp
             if (newTitle != null) TitleUpScene(newTitle, style, profile, onDismiss = viewModel::dismissTitleUp)
-            else levelUp?.let { up ->
+            else if (levelUp != null) levelUp?.let { up ->
                 stats?.titles?.let { LevelUpScene(up, it, style, profile, onDismiss = viewModel::dismissLevelUp) }
             }
+            else if (levelPreview) stats?.let { CurrentLevelScene(it.level, it.titles, style, profile, onDismiss = viewModel::hideLevel) }
         }
         // As confirmações ficam por cima de tudo, inclusive do modo treino.
         FeedbackHost(busy, message, Modifier.align(Alignment.TopCenter).statusBarsPadding())

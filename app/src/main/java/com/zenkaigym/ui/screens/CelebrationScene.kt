@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.sp
 import com.zenkaigym.data.entity.Sex
 import com.zenkaigym.data.entity.UserProfile
 import com.zenkaigym.domain.AppStyle
+import com.zenkaigym.domain.LevelInfo
 import com.zenkaigym.domain.LevelUp
 import com.zenkaigym.domain.TitleBoard
 import com.zenkaigym.domain.TitleUp
@@ -147,6 +148,28 @@ fun LevelUpScene(up: LevelUp, board: TitleBoard, style: AppStyle, profile: UserP
             title = tr("NÍVEL {0}", up.toLevel),
             subtitle = calledBy(profile?.name, raw, sex) ?: tr(raw),
             message = tr("Mais XP acumulado. Continue assim!")
+        ),
+        onDismiss
+    )
+}
+
+/** Onde o usuário está agora: a mesma cena, aberta pelo cartão de nível, com o título de todos os grupos. */
+@Composable
+fun CurrentLevelScene(level: LevelInfo, board: TitleBoard, style: AppStyle, profile: UserProfile?, onDismiss: () -> Unit) {
+    val sex = profile?.sex ?: Sex.MALE
+    val raw = Titles.name(style, board.main.tier, sex)
+    CelebrationScene(
+        style,
+        Celebration(
+            headline = tr("VOCÊ ESTÁ NO"),
+            systemLine = tr("[SISTEMA] Status atual"),
+            kanji = Titles.kanji(board.main.tier),
+            title = tr("NÍVEL {0}", level.level),
+            subtitle = calledBy(profile?.name, raw, sex) ?: tr(raw),
+            message = tr("{0} / {1} XP para o nível {2}", level.xpIntoLevel, level.xpForNext, level.level + 1),
+            unlocked = board.groups.map { (family, info) ->
+                Unlocked(family.kanji, family.label, tr(Titles.name(style, info.tier, sex)))
+            }
         ),
         onDismiss
     )

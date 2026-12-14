@@ -478,6 +478,12 @@ class ZenViewModel(
         }
     }
 
+    private val _levelPreview = MutableStateFlow(false)
+    /** Cena "você está no nível X", aberta pelo cartão de nível da Evolução. */
+    val levelPreview: StateFlow<Boolean> = _levelPreview
+    fun showLevel() { _levelPreview.value = true }
+    fun hideLevel() { _levelPreview.value = false }
+
     fun dismissLevelUp() {
         _levelUp.value?.let { flags.lastLevelSeen = it.toLevel }
         _levelUp.value = null

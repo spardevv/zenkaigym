@@ -65,6 +65,11 @@ class ProgressUiTest {
         }
     }
 
+    @Test fun cartaoDeNivelAvisaQueETocavel() {
+        start()
+        rule.onNodeWithText("Toque para ver sua evolução", substring = true).assertIsDisplayed()
+    }
+
     @Test fun abasTemRotuloEscrito() {
         start()
         listOf("Resumo", "Treino", "Dieta", "Peso", "Conquistas").forEach {
