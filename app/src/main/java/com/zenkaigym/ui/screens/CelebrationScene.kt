@@ -17,8 +17,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -52,6 +55,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.LayoutModifier
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -62,6 +71,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -207,31 +217,58 @@ private fun CelebrationScene(style: AppStyle, content: Celebration, onDismiss: (
             AppStyle.ISEKAI -> IsekaiBackdrop(t, loop)
         }
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
-            // Telas baixas (celular deitado) usam o emblema menor; o que não couber rola.
-            val compact = maxHeight < 620.dp
+            // Tudo cabe numa tela: o emblema encolhe (até sumir) para dar lugar ao texto. A rolagem só existe para
+            // quando nem assim cabe (celular deitado ou fonte do sistema muito grande).
             val height = maxHeight
+            val short = maxHeight < 480.dp
+            val columns = if (short && maxWidth >= 560.dp) 3 else 2
             Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = height),
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = height).height(IntrinsicSize.Min),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
                 Column(
-                    Modifier.widthIn(max = 420.dp).fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp)
+                    Modifier.widthIn(max = if (columns == 3) 640.dp else 420.dp).fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = if (short) 4.dp else 12.dp)
                         .semantics { liveRegion = LiveRegionMode.Polite },
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    val emblem = if (compact) 110.dp else 160.dp
+                    val emblem = 150.dp
                     when (style) {
-                        AppStyle.SHONEN -> ShonenStage(content, emblem, t, loop)
-                        AppStyle.KAWAII -> KawaiiStage(content, emblem, t, loop)
-                        AppStyle.ISEKAI -> IsekaiStage(content, emblem, t, loop)
+                        AppStyle.SHONEN -> ShonenStage(content, emblem, columns, t, loop)
+                        AppStyle.KAWAII -> KawaiiStage(content, emblem, columns, t, loop)
+                        AppStyle.ISEKAI -> IsekaiStage(content, emblem, columns, t, loop)
                     }
-                    Spacer(Modifier.height(20.dp))
+                    Spacer(Modifier.height(if (short) 6.dp else 14.dp))
                     ZenButton(tr("Continuar"), onDismiss, accent = if (style == AppStyle.SHONEN) Aka else Sakura, fill = true)
                 }
             }
         }
     }
+}
+
+/**
+ * Reduz o conteúdo por igual até a altura que sobrou; pequeno demais para ler, some. Como a altura mínima é zero,
+ * o palco sabe que pode tirar espaço daqui antes de precisar rolar.
+ */
+private object ShrinkToFit : LayoutModifier {
+    private val MIN_HEIGHT = 56.dp
+
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
+        val placeable = measurable.measure(Constraints())
+        val scale = if (constraints.hasBoundedHeight) (constraints.maxHeight / placeable.height.toFloat()).coerceAtMost(1f) else 1f
+        if (placeable.height * scale < MIN_HEIGHT.toPx()) return layout(0, 0) {}
+        val width = (placeable.width * scale).toInt()
+        val height = (placeable.height * scale).toInt()
+        return layout(width, height) {
+            placeable.placeWithLayer((width - placeable.width) / 2, (height - placeable.height) / 2) {
+                scaleX = scale
+                scaleY = scale
+            }
+        }
+    }
+
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int) = 0
 }
 
 /** Quanto de um trecho [from]..[to] da entrada já passou, de 0 a 1. */
@@ -244,21 +281,30 @@ private fun overshoot(x: Float): Float {
     return 1f + (c + 1f) * y * y * y + c * y * y
 }
 
-/** Famílias que subiram, uma por linha. */
+/** Famílias e seus títulos, em cartões lado a lado; a última linha se estica se vier incompleta. */
 @Composable
-private fun UnlockedList(items: List<Unlocked>, text: Color, accent: Color, chipColor: Color, chipShape: androidx.compose.ui.graphics.Shape, alpha: () -> Float) {
+private fun UnlockedList(
+    items: List<Unlocked>, columns: Int, text: Color, accent: Color, chipColor: Color,
+    chipShape: androidx.compose.ui.graphics.Shape, alpha: () -> Float
+) {
     if (items.isEmpty()) return
-    Spacer(Modifier.height(14.dp))
+    Spacer(Modifier.height(10.dp))
     Column(Modifier.fillMaxWidth().graphicsLayer { this.alpha = alpha() }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        items.forEach {
-            Row(
-                Modifier.fillMaxWidth().clip(chipShape).background(chipColor).padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(it.kanji, color = accent, fontSize = 20.sp, fontWeight = FontWeight.Black, modifier = Modifier.clearAndSetSemantics {})
-                Spacer(Modifier.width(10.dp))
-                Text(it.family, color = text, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-                Text(it.title, color = text, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Black, textAlign = TextAlign.End, modifier = Modifier.weight(1.4f))
+        items.chunked(columns).forEach { line ->
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                line.forEach {
+                    Row(
+                        Modifier.weight(1f).fillMaxHeight().clip(chipShape).background(chipColor).padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(it.kanji, color = accent, fontSize = 20.sp, fontWeight = FontWeight.Black, modifier = Modifier.clearAndSetSemantics {})
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(it.family, color = text.copy(alpha = 0.8f), fontSize = 12.sp, lineHeight = 15.sp)
+                            Text(it.title, color = text, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Black)
+                        }
+                    }
+                }
             }
         }
     }
@@ -334,7 +380,7 @@ private fun DrawScope.aura(phase: Float, radius: Float, color: Color, spikes: In
 }
 
 @Composable
-private fun ShonenStage(content: Celebration, emblem: Dp, t: () -> Float, loop: State<Float>) {
+private fun ColumnScope.ShonenStage(content: Celebration, emblem: Dp, columns: Int, t: () -> Float, loop: State<Float>) {
     val accent = Daidai
     val inner = Ki
     val italic = FontStyle.Italic
@@ -344,13 +390,12 @@ private fun ShonenStage(content: Celebration, emblem: Dp, t: () -> Float, loop: 
         val strength = 1f - span(v, 0.15f, 0.55f)
         if (v < 1f) translationX = sin(v * 90f) * 10.dp.toPx() * strength
     }
-    Column(shake.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.weight(1f, fill = false).then(shake).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             content.headline, color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Black, fontStyle = italic,
             textAlign = TextAlign.Center, modifier = Modifier.graphicsLayer { alpha = span(t(), 0.1f, 0.3f) }
         )
-        Spacer(Modifier.height(8.dp))
-        Box(Modifier.size(emblem * 1.75f), contentAlignment = Alignment.Center) {
+        Box(Modifier.weight(1f, fill = false).then(ShrinkToFit).size(emblem * 1.75f), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = span(t(), 0.2f, 0.45f) }) {
                 val radius = size.minDimension * 0.30f
                 aura(loop.value, radius * 1.12f, accent.copy(alpha = 0.85f), 16)
@@ -396,7 +441,7 @@ private fun ShonenStage(content: Celebration, emblem: Dp, t: () -> Float, loop: 
             Spacer(Modifier.height(6.dp))
             Text(it, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
         }
-        UnlockedList(content.unlocked, Color.White, inner, Color(0xFF2E2E34), Zen.look.smallShape) { span(t(), 0.7f, 0.9f) }
+        UnlockedList(content.unlocked, columns, Color.White, inner, Color(0xFF2E2E34), Zen.look.smallShape) { span(t(), 0.7f, 0.9f) }
         Spacer(Modifier.height(10.dp))
         Text(
             content.message, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
@@ -477,15 +522,17 @@ private fun DrawScope.sparkle(at: Offset, r: Float, color: Color) {
 }
 
 @Composable
-private fun KawaiiStage(content: Celebration, emblem: Dp, t: () -> Float, loop: State<Float>) {
+private fun ColumnScope.KawaiiStage(content: Celebration, emblem: Dp, columns: Int, t: () -> Float, loop: State<Float>) {
     Text(
         content.headline + " ♡", color = KawaiiInk, fontSize = 28.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
         modifier = Modifier.graphicsLayer { alpha = span(t(), 0.05f, 0.25f) }
     )
-    Spacer(Modifier.height(18.dp))
+    Spacer(Modifier.height(12.dp))
     // Gelatina: surge passando do tamanho e balança achatando e esticando até assentar.
     Box(
         Modifier
+            .weight(1f, fill = false)
+            .then(ShrinkToFit)
             .graphicsLayer {
                 val v = t()
                 val pop = overshoot(span(v, 0f, 0.3f))
@@ -502,7 +549,7 @@ private fun KawaiiStage(content: Celebration, emblem: Dp, t: () -> Float, loop: 
     ) {
         Text(content.kanji, color = KawaiiInk, fontSize = (emblem.value * 0.52f).sp, fontWeight = FontWeight.Black)
     }
-    Spacer(Modifier.height(18.dp))
+    Spacer(Modifier.height(12.dp))
     // Faixa que se desenrola com o título.
     Box(
         Modifier
@@ -511,7 +558,7 @@ private fun KawaiiStage(content: Celebration, emblem: Dp, t: () -> Float, loop: 
             .clip(RoundedCornerShape(28.dp))
             .background(Color.White)
             .border(3.dp, KawaiiLilac, RoundedCornerShape(28.dp))
-            .padding(horizontal = 18.dp, vertical = 14.dp),
+            .padding(horizontal = 18.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(content.title, color = KawaiiInk, fontSize = 28.sp, lineHeight = 32.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
@@ -520,7 +567,7 @@ private fun KawaiiStage(content: Celebration, emblem: Dp, t: () -> Float, loop: 
         Spacer(Modifier.height(10.dp))
         Text(it, color = KawaiiInk, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
     }
-    UnlockedList(content.unlocked, KawaiiInk, KawaiiInk, Color.White.copy(alpha = 0.85f), RoundedCornerShape(16.dp)) { span(t(), 0.65f, 0.85f) }
+    UnlockedList(content.unlocked, columns, KawaiiInk, KawaiiInk, Color.White.copy(alpha = 0.85f), RoundedCornerShape(16.dp)) { span(t(), 0.65f, 0.85f) }
     Spacer(Modifier.height(10.dp))
     Text(
         content.message, color = KawaiiInk, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
@@ -595,10 +642,11 @@ private fun DrawScope.magicCircle(c: Offset, r: Float, phase: Float) {
 }
 
 @Composable
-private fun IsekaiStage(content: Celebration, emblem: Dp, t: () -> Float, loop: State<Float>) {
+private fun ColumnScope.IsekaiStage(content: Celebration, emblem: Dp, columns: Int, t: () -> Float, loop: State<Float>) {
     val shape = CutCornerShape(18.dp)
     Column(
         Modifier
+            .weight(1f, fill = false)
             .fillMaxWidth()
             // Abre como uma janela de jogo: primeiro vira uma linha, depois cresce.
             .graphicsLayer {
@@ -609,7 +657,7 @@ private fun IsekaiStage(content: Celebration, emblem: Dp, t: () -> Float, loop: 
             .clip(shape)
             .background(Color(0xEB0B1430))
             .border(1.5.dp, IsekaiCyan, shape)
-            .padding(horizontal = 18.dp, vertical = 18.dp),
+            .padding(horizontal = 14.dp, vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Typewriter(content.systemLine, t, loop)
@@ -618,9 +666,11 @@ private fun IsekaiStage(content: Celebration, emblem: Dp, t: () -> Float, loop: 
             content.headline, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
             letterSpacing = 2.sp
         )
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(10.dp))
         Box(
             Modifier
+                .weight(1f, fill = false)
+                .then(ShrinkToFit)
                 .size(emblem * 0.85f)
                 .clip(shape)
                 .background(Brush.linearGradient(listOf(IsekaiCyan.copy(alpha = 0.28f), IsekaiViolet.copy(alpha = 0.34f))))
@@ -629,13 +679,13 @@ private fun IsekaiStage(content: Celebration, emblem: Dp, t: () -> Float, loop: 
         ) {
             Text(content.kanji, color = Color.White, fontSize = (emblem.value * 0.48f).sp, fontWeight = FontWeight.Black)
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(10.dp))
         GlitchTitle(content.title, t, loop)
         content.subtitle?.let {
             Spacer(Modifier.height(8.dp))
             Text(it, color = IsekaiCyan, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
         }
-        UnlockedList(content.unlocked, Color.White, IsekaiCyan, Color(0xFF122647), CutCornerShape(8.dp)) { span(t(), 0.75f, 0.9f) }
+        UnlockedList(content.unlocked, columns, Color.White, IsekaiCyan, Color(0xFF122647), CutCornerShape(8.dp)) { span(t(), 0.75f, 0.9f) }
         Spacer(Modifier.height(10.dp))
         Text(
             content.message, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,

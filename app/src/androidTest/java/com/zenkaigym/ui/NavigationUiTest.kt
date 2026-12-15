@@ -133,7 +133,7 @@ class NavigationUiTest {
         waitForText("VOCÊ ESTÁ NO")
         // Mostra também o título de cada grupo.
         rule.onNode(hasText("VOCÊ ESTÁ NO") and hasText("Core")).assertExists()
-        rule.onNodeWithText("CONTINUAR").performScrollTo().performClick()
+        rule.onNodeWithText("CONTINUAR").assertIsDisplayed().performClick()
         rule.waitUntil(5_000) { rule.onAllNodesWithTextCount("VOCÊ ESTÁ NO") == 0 }
     }
 
