@@ -659,16 +659,16 @@ class ZenViewModel(
 
     fun addWeight(kg: Double) = launchSafe {
         working(tr("Registrando peso…")) { repo.registerWeight(kg) }
-        toast(tr("Peso registrado! Dieta e treino reponderados."))
+        toast(tr("Peso registrado!"))
     }
 
     fun editWeight(id: Long, kg: Double) = launchSafe {
-        working(tr("Atualizando dieta e treino…")) { repo.editWeight(id, kg) }
-        toast(tr("Peso corrigido! Dieta e treino reponderados."))
+        working(tr("Registrando peso…")) { repo.editWeight(id, kg) }
+        toast(tr("Peso corrigido!"))
     }
 
     fun removeWeight(id: Long) = launchSafe {
-        working(tr("Atualizando dieta e treino…")) { repo.removeWeight(id) }
+        working(tr("Registrando peso…")) { repo.removeWeight(id) }
         toast(tr("Registro removido."))
     }
 

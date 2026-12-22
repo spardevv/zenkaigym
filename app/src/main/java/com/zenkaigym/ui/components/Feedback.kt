@@ -43,7 +43,7 @@ import com.zenkaigym.ui.theme.Midori
 import com.zenkaigym.ui.theme.Zen
 
 /**
- * Aviso flutuante no topo: mostra "carregando" enquanto algo é salvo/recalculado ([busy]) e,
+ * Aviso flutuante na parte de baixo da tela: mostra "carregando" enquanto algo é salvo/recalculado ([busy]) e,
  * ao terminar, a confirmação ([message]) com um check que "salta".
  */
 @Composable
@@ -57,8 +57,8 @@ fun FeedbackHost(busy: String?, message: String?, modifier: Modifier = Modifier)
     AnimatedVisibility(
         visible = text != null,
         modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        enter = slideInVertically(spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium)) { -it } + fadeIn(tween(120)),
-        exit = slideOutVertically(tween(200)) { -it } + fadeOut(tween(160))
+        enter = slideInVertically(spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium)) { it } + fadeIn(tween(120)),
+        exit = slideOutVertically(tween(200)) { it } + fadeOut(tween(160))
     ) {
         Column(
             Modifier

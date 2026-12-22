@@ -68,7 +68,8 @@ fun TrainFooter(
     restBlocked: Boolean,
     onLogNext: () -> Unit,
     onFinish: () -> Unit,
-    onSummary: () -> Unit
+    onSummary: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val p = Zen.p
     val rest by viewModel.rest.collectAsStateWithLifecycle()
@@ -84,7 +85,7 @@ fun TrainFooter(
         }
     }
 
-    Column(Modifier.background(p.card)) {
+    Column(modifier.background(p.card)) {
         Box(Modifier.fillMaxWidth().height(3.dp).background(p.border))
         Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
             val r = rest

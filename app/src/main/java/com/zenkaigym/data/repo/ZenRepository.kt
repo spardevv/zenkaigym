@@ -54,6 +54,7 @@ import com.zenkaigym.domain.WorkoutRequest
 import com.zenkaigym.util.todayEpochDay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.first
 
 class ZenRepository(
     private val db: AppDatabase,
@@ -192,8 +193,9 @@ class ZenRepository(
         engine.nutritionTarget(profile, availability.count { it.available })
 
     // ---- Reponderação automática ----
-    // Quando o corpo, o peso, os dias de treino ou a meta mudam, o app recalcula a meta (se o usuário
-    // ainda usa a sugerida) e monta novas sugestões de treino e dieta para revisão.
+    // Quando o corpo, os dias de treino ou a meta mudam, o app recalcula a meta (se o usuário ainda usa a
+    // sugerida) e monta novas sugestões de treino e dieta para revisão. O peso só recalcula a meta: com ficha
+    // e dieta ativas, nenhuma sugestão nova aparece pedindo confirmação.
 
     private suspend fun availableDays() = profileDao.getAvailability().filter { it.available }.map { it.dayOfWeek }.toSet()
 
@@ -215,13 +217,18 @@ class ZenRepository(
     suspend fun updateProfile(profile: UserProfile, availability: List<Availability>? = null) =
         reweigh { saveProfile(profile, availability) }
 
-    suspend fun registerWeight(kg: Double) = reweigh { addWeight(kg) }
+    /** Mudança de peso: treino e dieta ativos ficam como estão; sem um ativo, a sugestão é atualizada. */
+    private suspend fun reweighKeepingActive(change: suspend () -> Unit) = reweigh(
+        refreshWorkout = activeWorkout.first() == null, refreshDiet = activeDiet.first() == null, change = change
+    )
 
-    /** Corrige um registro de peso. O perfil acompanha o registro mais recente e a dieta e o treino são remontados. */
-    suspend fun editWeight(id: Long, kg: Double) = reweigh { changeWeight(id, kg) }
+    suspend fun registerWeight(kg: Double) = reweighKeepingActive { addWeight(kg) }
+
+    /** Corrige um registro de peso. O perfil acompanha o registro mais recente. */
+    suspend fun editWeight(id: Long, kg: Double) = reweighKeepingActive { changeWeight(id, kg) }
 
     /** Remove um registro de peso; o último que sobra não pode ser removido. */
-    suspend fun removeWeight(id: Long) = reweigh { changeWeight(id, null) }
+    suspend fun removeWeight(id: Long) = reweighKeepingActive { changeWeight(id, null) }
 
     private suspend fun changeWeight(id: Long, kg: Double?) {
         db.withTransaction {

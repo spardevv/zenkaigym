@@ -48,6 +48,24 @@ object TrainingFlow {
     fun shouldAutoComplete(count: SetCount, loggedHere: Boolean, done: Boolean): Boolean =
         loggedHere && !done && count.total > 0 && count.complete
 
+    /**
+     * Próxima série pendente de quem está no exercício [from] (posição na ficha): primeiro as dele, depois as dos
+     * seguintes e, no fim da ficha, volta aos que ficaram para trás. Null quando não falta nenhuma.
+     * [plan] = (exerciseId, nº de séries); [logged] = (exerciseId, setIndex) já registrados.
+     */
+    fun nextSet(plan: List<Pair<Long, Int>>, logged: Set<Pair<Long, Int>>, from: Int): Pair<Long, Int>? {
+        val start = from.coerceIn(0, plan.size)
+        return (plan.drop(start) + plan.take(start)).firstNotNullOfOrNull { (ex, sets) ->
+            (1..sets).firstOrNull { (ex to it) !in logged }?.let { ex to it }
+        }
+    }
+
+    /** Posição na ficha do exercício da última série registrada (0 se nenhuma): de onde o treino continua ao reabrir. */
+    fun lastExercise(plan: List<Pair<Long, Int>>, logged: Collection<SetLog>): Int {
+        val last = logged.filter { log -> plan.any { it.first == log.exerciseId } }.maxByOrNull { it.id } ?: return 0
+        return plan.indexOfFirst { it.first == last.exerciseId }
+    }
+
     /** Pergunta ao sair pelo X só se há séries de trabalho registradas e o treino não foi concluído. */
     fun askOnExit(count: SetCount, done: Boolean): Boolean = count.done > 0 && !done
 }

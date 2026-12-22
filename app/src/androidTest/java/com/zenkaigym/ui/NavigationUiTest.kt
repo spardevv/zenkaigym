@@ -27,6 +27,8 @@ import com.zenkaigym.ui.theme.ZenkaigymTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
+import org.junit.Assert.assertTrue
+import androidx.compose.ui.test.onRoot
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -77,6 +79,36 @@ class NavigationUiTest {
         rule.onNodeWithContentDescription("Mais opções da refeição").performClick()
         rule.onNodeWithText("Ver no cardápio").performClick()
         waitForText("Meta, horários e refeições")
+    }
+
+    /** Posição do aviso [text] na tela, depois de ele assentar. */
+    private fun noticeBounds(text: String): androidx.compose.ui.geometry.Rect {
+        rule.mainClock.autoAdvance = false
+        rule.waitUntil(5_000) { rule.mainClock.advanceTimeByFrame(); rule.onAllNodesWithTextCount(text) > 0 }
+        rule.mainClock.advanceTimeBy(1_000)
+        return rule.onNodeWithText(text).fetchSemanticsNode().boundsInRoot
+    }
+
+    @Test fun avisoApareceNaParteDeBaixo() {
+        start(setup = { withWorkoutEveryDay() })
+        val height = rule.onRoot().fetchSemanticsNode().size.height
+        app!!.viewModel.setWorkoutSkipped(true)
+        val notice = noticeBounds("Anotado! A semana de treino foi reorganizada.")
+        assertTrue("aviso em $notice, tela de $height", notice.top > height * 0.8f && notice.bottom <= height)
+    }
+
+    @Test fun avisoNoModoTreinoFicaAcimaDoRodape() {
+        start(setup = { withWorkoutEveryDay().apply { viewModel.markRestPermissionAsked() } })
+        val vm = app!!.viewModel
+        rule.waitUntil(5_000) { vm.todayWorkout.value.session != null }
+        rule.runOnUiThread { vm.startTraining() }
+        waitForText("Registrar série 1")
+        val height = rule.onRoot().fetchSemanticsNode().size.height
+        val entry = vm.todayWorkout.value.session!!.items.first()
+        vm.swapExerciseToday(entry.item.id, entry.exercise)
+        val notice = noticeBounds("Trocado só por hoje: ${entry.exercise.name}.")
+        val button = rule.onNodeWithText("Registrar série 1").fetchSemanticsNode().boundsInRoot
+        assertTrue("aviso em $notice, botão em $button", notice.top > height / 2f && notice.bottom <= button.top)
     }
 
     @Test fun faixaDaSemanaAbreAEvolucao() {

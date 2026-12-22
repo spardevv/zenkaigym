@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -102,6 +103,39 @@ class TrainSessionUiTest {
         // Com tudo feito, não sobra descanso correndo.
         rule.waitUntil(5_000) { app.viewModel.rest.value == null }
         rule.onNodeWithText("Treino concluído").assertIsDisplayed()
+    }
+
+    /** Pulou para o 4º exercício: marcar séries nele não volta ao que ficou para trás, e o botão segue nele. */
+    @Test fun treinarUmExercicioAdianteNaoVoltaParaOAnterior() {
+        app = TestApp.create().withWorkoutEveryDay()
+        app.viewModel.markRestPermissionAsked()
+        day = runBlocking { withTimeout(10_000) { app.viewModel.todayWorkout.first { it.session != null } } }.session!!
+        val epochDay = app.viewModel.clock.value.epochDay
+        val ordered = day.items.sortedBy { it.item.position }
+        val fourth = ordered[3]
+        runBlocking {
+            ordered.forEach { e ->
+                (1..e.item.sets).forEach { i ->
+                    app.repo.logSet(SetLog(epochDay = epochDay - 7, exerciseId = e.exercise.id, setIndex = i, reps = 10, weightKg = 20.0))
+                }
+            }
+            // 1 e 2 completos; o 3 ficou para trás e o 4 já começou.
+            ordered.take(2).forEach { e ->
+                (1..e.item.sets).forEach { i ->
+                    app.repo.logSet(SetLog(epochDay = epochDay, exerciseId = e.exercise.id, setIndex = i, reps = 10, weightKg = 20.0))
+                }
+            }
+            app.repo.logSet(SetLog(epochDay = epochDay, exerciseId = fourth.exercise.id, setIndex = 1, reps = 10, weightKg = 20.0))
+        }
+        rule.setContent(screen())
+        // Reabre no 4º e o botão oferece a 2ª série dele.
+        rule.waitUntil(5_000) {
+            rule.onAllNodes(hasText("Registrar série 2") and hasText(fourth.exercise.name, substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText("Registrar série 2").performClick()
+        rule.waitUntil(5_000) {
+            app.viewModel.setsToday.value.any { it.exerciseId == fourth.exercise.id && it.setIndex == 2 }
+        }
     }
 
     @Test fun desfazerDepoisDeConcluirUmTreinoJaFeitoNaoReabreAoGirarATela() {

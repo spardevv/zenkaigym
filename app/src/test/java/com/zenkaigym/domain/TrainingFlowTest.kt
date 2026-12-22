@@ -40,6 +40,25 @@ class TrainingFlowTest {
         assertEquals(TrainPrimary.SUMMARY, TrainingFlow.primary(true, SetCount(2, 5))) // aberto pelo "Treino feito"
     }
 
+    private val plan = listOf(1L to 2, 2L to 2, 3L to 2, 4L to 2)
+    private val firstTwo = setOf(1L to 1, 1L to 2, 2L to 1, 2L to 2)
+
+    @Test fun proximaSerieSegueOExercicioAtual() {
+        assertEquals(3L to 1, TrainingFlow.nextSet(plan, firstTwo, from = 1)) // terminou o 2: segue a ficha
+        assertEquals(4L to 1, TrainingFlow.nextSet(plan, firstTwo, from = 3)) // pulou para o 4: fica nele
+        assertEquals(4L to 2, TrainingFlow.nextSet(plan, firstTwo + (4L to 1), from = 3))
+        assertEquals(3L to 1, TrainingFlow.nextSet(plan, firstTwo + (4L to 1) + (4L to 2), from = 3)) // volta ao que faltou
+        assertEquals(2L to 2, TrainingFlow.nextSet(plan, setOf(1L to 1, 2L to 1), from = 1)) // o 1 incompleto não puxa de volta
+        assertEquals(null, TrainingFlow.nextSet(listOf(1L to 1), setOf(1L to 1), from = 0))
+        assertEquals(null, TrainingFlow.nextSet(emptyList(), emptySet(), from = 0))
+    }
+
+    @Test fun reabreNoExercicioDaUltimaSerieRegistrada() {
+        assertEquals(0, TrainingFlow.lastExercise(plan, emptyList()))
+        val logged = listOf(log(4, 1).copy(id = 9), log(1, 1).copy(id = 3), log(99, 1).copy(id = 12)) // 99 saiu da ficha
+        assertEquals(3, TrainingFlow.lastExercise(plan, logged))
+    }
+
     @Test fun perguntaAoSairSoComSeriesENaoConcluido() {
         assertFalse(TrainingFlow.askOnExit(SetCount(0, 5), done = false))
         assertTrue(TrainingFlow.askOnExit(SetCount(1, 5), done = false))

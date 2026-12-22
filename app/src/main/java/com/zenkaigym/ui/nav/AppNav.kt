@@ -59,6 +59,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -190,6 +191,8 @@ fun AppNav(viewModel: ZenViewModel) {
 
     // Com o modo treino aberto por cima, as telas de baixo saem da árvore de acessibilidade (o TalkBack não chega nelas).
     val trainingShown = trainingActive && trainingDay != null
+    // Altura do rodapé do modo treino, para os avisos ficarem logo acima dele.
+    var trainFooterPx by remember { mutableStateOf(0) }
     Box(Modifier.fillMaxSize().background(Zen.p.bg).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
       Row(Modifier.fillMaxSize().then(if (trainingShown) Modifier.clearAndSetSemantics {} else Modifier)) {
         // Tablets e celulares deitados: as abas ficam numa coluna à esquerda, liberando a altura para o conteúdo.
@@ -231,7 +234,7 @@ fun AppNav(viewModel: ZenViewModel) {
             // Guarda o último dia mostrado para a animação de saída não ficar sem conteúdo.
             var shown by remember { mutableStateOf(trainingDay) }
             if (trainingDay != null) shown = trainingDay
-            shown?.let { TrainSessionScreen(it, viewModel, onClose = viewModel::stopTraining) }
+            shown?.let { TrainSessionScreen(it, viewModel, onClose = viewModel::stopTraining, onFooterHeight = { h -> trainFooterPx = h }) }
         }
         // Novo título e subida de nível: comemora fora do modo treino (para não atrapalhar a série),
         // por cima das telas; um de cada vez, o título primeiro.
@@ -243,8 +246,12 @@ fun AppNav(viewModel: ZenViewModel) {
             }
             else if (levelPreview) stats?.let { CurrentLevelScene(it.level, it.titles, style, profile, onDismiss = viewModel::hideLevel) }
         }
-        // As confirmações ficam por cima de tudo, inclusive do modo treino.
-        FeedbackHost(busy, message, Modifier.align(Alignment.TopCenter).statusBarsPadding())
+        // As confirmações ficam embaixo, por cima de tudo; no modo treino, sem cobrir o rodapé (registrar série e descanso).
+        val footer = if (trainingShown) with(LocalDensity.current) { trainFooterPx.toDp() } else 0.dp
+        FeedbackHost(
+            busy, message,
+            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(bottom = footer)
+        )
     }
 }
 

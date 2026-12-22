@@ -226,6 +226,35 @@ class ZenRepositoryTest {
         assertTrue(repo.foods.first().none { it.id == foodId })
     }
 
+    @Test
+    fun peso_comFichaEDietaAtivas_naoCriaSugestaoPendente() = runBlocking {
+        saveBasics()
+        repo.generateWorkoutProposal()
+        repo.acceptWorkout(repo.proposedWorkout.first()!!.plan.id)
+        repo.generateDietProposal()
+        repo.acceptDiet(repo.proposedDiet.first()!!.plan.id)
+        val workout = repo.activeWorkout.first()
+        val diet = repo.activeDiet.first()
+
+        repo.registerWeight(81.0)
+        val id = repo.weights.first().last().id
+        repo.editWeight(id, 80.0)
+        repo.removeWeight(id)
+
+        assertNull(repo.proposedWorkout.first())
+        assertNull(repo.proposedDiet.first())
+        assertEquals(workout, repo.activeWorkout.first())
+        assertEquals(diet, repo.activeDiet.first())
+    }
+
+    @Test
+    fun peso_semPlanoAtivo_atualizaASugestao() = runBlocking {
+        saveBasics()
+        repo.registerWeight(81.0)
+        assertNotNull(repo.proposedWorkout.first())
+        assertNotNull(repo.proposedDiet.first())
+    }
+
     // ---- Disponibilidade ----
 
     @Test

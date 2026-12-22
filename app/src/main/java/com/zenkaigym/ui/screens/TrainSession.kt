@@ -12,6 +12,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onSizeChanged
 import com.zenkaigym.data.entity.Exercise
 import com.zenkaigym.ui.components.ExerciseImage
 import com.zenkaigym.domain.WorkoutSwaps
@@ -194,7 +195,7 @@ private fun LoadAdvice.hint(): Hint = when (this) {
 
 /** Registro do treino de hoje: carga e repetições de cada série, já preenchidas com a última vez. */
 @Composable
-fun TrainSessionScreen(day: WorkoutDayFull, viewModel: ZenViewModel, onClose: () -> Unit) {
+fun TrainSessionScreen(day: WorkoutDayFull, viewModel: ZenViewModel, onClose: () -> Unit, onFooterHeight: (Int) -> Unit = {}) {
     val logged by viewModel.setsToday.collectAsStateWithLifecycle()
     val done by viewModel.workoutDone.collectAsStateWithLifecycle()
     val swaps by viewModel.swapsToday.collectAsStateWithLifecycle()
@@ -242,7 +243,8 @@ fun TrainSessionScreen(day: WorkoutDayFull, viewModel: ZenViewModel, onClose: ()
     // Séries feitas hoje mostram o que foi registrado, não o rascunho.
     val loggedByKey = logged.associateBy { it.exerciseId to it.setIndex }
     val loggedKeys = loggedByKey.keys
-    val count = setCount(items.map { it.exercise.id to it.item.sets }, logged)
+    val plan = items.map { it.exercise.id to it.item.sets }
+    val count = setCount(plan, logged)
     val totalSets = count.total
     val doneSets = count.done
     val allDone = totalSets > 0 && doneSets == totalSets
@@ -277,7 +279,10 @@ fun TrainSessionScreen(day: WorkoutDayFull, viewModel: ZenViewModel, onClose: ()
 
     // Séries pendentes na ordem da ficha.
     val pending = items.flatMap { e -> (1..e.item.sets).map { e.exercise.id to it } }.filter { it !in loggedKeys }
-    val next = pending.firstOrNull()
+    // A próxima série sai do exercício que está na tela: dá para treinar fora da ordem da ficha.
+    val next = TrainingFlow.nextSet(plan, loggedKeys, pager.currentPage)
+    // A tela já se posicionou (ao reabrir o treino) ou a pessoa já registrou algo nela: não muda mais de página sozinha.
+    var positioned by rememberSaveable(day.day.id) { mutableStateOf(false) }
 
     fun pageOf(exerciseId: Long) = items.indexOfFirst { it.exercise.id == exerciseId }
 
@@ -304,6 +309,7 @@ fun TrainSessionScreen(day: WorkoutDayFull, viewModel: ZenViewModel, onClose: ()
         val warmup = setIndex < 0
         viewModel.logSet(exercise, setIndex, reps, kg, draft.rir, draft.note, warmup, draft.km.decimal())
         if (!warmup) loggedHere = true
+        positioned = true
         // A última série pendente fecha o treino: nada de descanso depois dela.
         val isLast = !warmup && pending.size == 1 && pending.first() == (exerciseId to setIndex)
         // Cardio e aquecimento não têm descanso marcado; a prancha pede um intervalo curto.
@@ -333,18 +339,17 @@ fun TrainSessionScreen(day: WorkoutDayFull, viewModel: ZenViewModel, onClose: ()
     fun onNext() {
         val target = next ?: return
         if (logDraft(target.first, target.second, drafts[target] ?: SetDraftState("", ""))) {
-            val after = pending.getOrNull(1) ?: return
+            val after = TrainingFlow.nextSet(plan, loggedKeys + target, pageOf(target.first)) ?: return
             val page = pageOf(after.first)
             if (page >= 0 && page != pager.currentPage) scope.launch { pager.animateScrollToPage(page) }
         }
     }
 
-    // Ao reabrir um treino já começado, abre direto no exercício da próxima série.
-    var positioned by remember(day) { mutableStateOf(false) }
+    // Ao reabrir um treino já começado, continua do exercício da última série registrada.
     LaunchedEffect(logged) {
         if (positioned || logged.isEmpty()) return@LaunchedEffect
         positioned = true
-        next?.let { pageOf(it.first) }?.takeIf { it >= 0 }?.let { pager.scrollToPage(it) }
+        TrainingFlow.nextSet(plan, loggedKeys, TrainingFlow.lastExercise(plan, logged))?.let { pageOf(it.first) }?.takeIf { it >= 0 }?.let { pager.scrollToPage(it) }
     }
 
     // Com todas as séries feitas não há mais descanso: o cronômetro volta ao estado inicial.
@@ -414,7 +419,8 @@ fun TrainSessionScreen(day: WorkoutDayFull, viewModel: ZenViewModel, onClose: ()
             restBlocked = allDone || done,
             onLogNext = ::onNext,
             onFinish = { viewModel.completeWorkout(); showConclusion = true },
-            onSummary = { showConclusion = true }
+            onSummary = { showConclusion = true },
+            modifier = Modifier.onSizeChanged { onFooterHeight(it.height) }
         )
     }
 
