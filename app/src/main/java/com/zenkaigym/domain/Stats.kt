@@ -2,17 +2,6 @@ package com.zenkaigym.domain
 
 import kotlin.math.roundToInt
 
-/** Progresso de treino para o perfil: semanas da mais antiga para a atual. */
-data class TrainingProgress(
-    val weeklyVolume: List<Double>,
-    val weeklySessions: List<Int>,
-    /** Variação do volume desta semana sobre a anterior, em %; null sem base de comparação. */
-    val volumeChange: Int?,
-    val sessionsLast30: Int
-) {
-    val hasData: Boolean get() = weeklySessions.any { it > 0 }
-}
-
 /** Aderência da dieta: fração das refeições feitas por dia, do mais antigo para hoje. */
 data class DietProgress(
     val daily: List<Float>,
@@ -40,12 +29,6 @@ object Stats {
         return out.toList()
     }
 
-    /** Primeiro dia que entra nos gráficos semanais (início da semana mais antiga). */
-    fun firstDay(today: Long, weekStart: WeekStart, weeks: Int = WEEKS): Long = weekStart.weekStartOf(today) - (weeks - 1) * 7L
-
-    fun changePercent(previous: Double, current: Double): Int? =
-        if (previous <= 0.0) null else ((current - previous) / previous * 100).roundToInt()
-
     /** Dias seguidos em que [hit] vale, contando de hoje (ou de ontem, se hoje ainda não conta). */
     fun streak(today: Long, hit: (Long) -> Boolean): Int {
         var day = if (hit(today)) today else today - 1
@@ -57,28 +40,17 @@ object Stats {
         return count
     }
 
-    /**
-     * Treino: um dia conta como sessão se teve séries registradas ou foi marcado como concluído.
-     * [volumePerDay] = soma de carga × repetições por dia.
-     */
-    fun training(volumePerDay: Map<Long, Double>, sessionDays: Set<Long>, today: Long, weekStart: WeekStart = WeekStart.MONDAY): TrainingProgress {
-        val volume = weekly(volumePerDay, today, weekStart = weekStart)
-        val sessions = weekly(sessionDays.associateWith { 1.0 }, today, weekStart = weekStart).map { it.toInt() }
-        return TrainingProgress(
-            weeklyVolume = volume,
-            weeklySessions = sessions,
-            volumeChange = changePercent(volume[volume.size - 2], volume.last()),
-            sessionsLast30 = sessionDays.count { today - it in 0..29 }
-        )
-    }
+    /** Fração das refeições do dia que foram feitas; zero se o dia não tinha refeições. */
+    fun mealFraction(done: Int, mealsPerDay: Int): Float = if (mealsPerDay <= 0) 0f else (done.toFloat() / mealsPerDay).coerceIn(0f, 1f)
 
-    fun diet(donePerDay: Map<Long, Int>, mealsPerDay: Int, today: Long, days: Int = DIET_DAYS): DietProgress {
-        fun fraction(day: Long) = if (mealsPerDay <= 0) 0f else ((donePerDay[day] ?: 0).toFloat() / mealsPerDay).coerceIn(0f, 1f)
+    /** [mealsOn] = quantas refeições o usuário tinha em cada dia. */
+    fun diet(donePerDay: Map<Long, Int>, mealsOn: (Long) -> Int, today: Long, days: Int = DIET_DAYS): DietProgress {
+        fun fraction(day: Long) = mealFraction(donePerDay[day] ?: 0, mealsOn(day))
         val daily = List(days) { i -> fraction(today - (days - 1 - i)) }
         return DietProgress(
             daily = daily,
             averagePercent = (daily.average() * 100).roundToInt(),
-            streak = if (mealsPerDay <= 0) 0 else streak(today) { fraction(it) >= 1f }
+            streak = streak(today) { fraction(it) >= 1f }
         )
     }
 }

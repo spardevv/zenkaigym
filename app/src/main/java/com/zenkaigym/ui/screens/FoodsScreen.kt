@@ -1,9 +1,16 @@
 package com.zenkaigym.ui.screens
 
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.zenkaigym.ui.components.ZenField
+import com.zenkaigym.ui.components.ZenSheet
+import com.zenkaigym.ui.components.SheetOption
+import com.zenkaigym.ui.components.MoreButton
+import com.zenkaigym.domain.TextSearch
+import com.zenkaigym.domain.I18n
 import com.zenkaigym.ui.components.ZenIcon
 import com.zenkaigym.ui.components.ZenIcons
 import androidx.compose.foundation.layout.Box
-import com.zenkaigym.ui.components.ZenFixedHeader
 import com.zenkaigym.domain.tr
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -41,16 +48,12 @@ import com.zenkaigym.ui.components.SectionTitle
 import com.zenkaigym.ui.components.ZenButton
 import com.zenkaigym.ui.components.ZenCard
 import com.zenkaigym.ui.components.ZenDialog
-import com.zenkaigym.ui.components.ZenHeader
-import com.zenkaigym.ui.components.ZenPage
 import com.zenkaigym.ui.components.currentWindowLayout
 import com.zenkaigym.ui.components.accent
 import com.zenkaigym.ui.components.fmt
 import com.zenkaigym.ui.theme.Aka
 import com.zenkaigym.ui.theme.Ao
 import com.zenkaigym.ui.theme.Daidai
-import com.zenkaigym.ui.theme.Ki
-import com.zenkaigym.ui.theme.Midori
 import com.zenkaigym.ui.theme.Sakura
 import com.zenkaigym.ui.theme.Zen
 
@@ -68,7 +71,13 @@ fun FoodsTab(viewModel: ZenViewModel) {
     var editing by remember { mutableStateOf<Food?>(null) }
     var deleting by remember { mutableStateOf<Food?>(null) }
     var confirm by remember { mutableStateOf<FoodsAction?>(null) }
-    val grouped = remember(foods) { FoodCategory.entries.map { cat -> cat to foods.filter { it.category == cat } }.filter { it.second.isNotEmpty() } }
+    var menuOpen by remember { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    // Procura no nome mostrado (traduzido) e no original.
+    val grouped = remember(foods, query, I18n.lang) {
+        val found = foods.filter { TextSearch.matches(query, tr(it.name)) || TextSearch.matches(query, it.name) }
+        FoodCategory.entries.map { cat -> cat to found.filter { it.category == cat } }.filter { it.second.isNotEmpty() }
+    }
 
     Box(Modifier.fillMaxSize()) {
         val listState = rememberLazyListState()
@@ -78,13 +87,13 @@ fun FoodsTab(viewModel: ZenViewModel) {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item(key = "header") {
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    ZenButton(tr("+ Novo alimento"), { creating = true }, accent = Ao, fill = true)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ZenButton(tr("Refazer sugestão"), { confirm = FoodsAction.RESET }, Modifier.weight(1f), accent = Sakura, fill = true, small = true)
-                        if (foods.isNotEmpty()) {
-                            ZenButton(tr("Remover tudo"), { confirm = FoodsAction.CLEAR }, Modifier.weight(1f), accent = Aka, fill = true, small = true)
-                        }
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ZenButton(tr("+ Novo alimento"), { creating = true }, Modifier.weight(1f), accent = Ao, fill = true)
+                        MoreButton({ menuOpen = true }, tr("Mais opções dos alimentos"))
+                    }
+                    if (foods.isNotEmpty()) {
+                        ZenField(tr("Buscar alimento"), query, { query = it }, placeholder = tr("ex.: arroz"), imeAction = ImeAction.Search)
                     }
                 }
             }
@@ -98,6 +107,9 @@ fun FoodsTab(viewModel: ZenViewModel) {
                         ZenButton(tr("Adicionar lista pronta"), viewModel::addFoodExamples, accent = Ao)
                     }
                 }
+            }
+            if (foods.isNotEmpty() && grouped.isEmpty()) {
+                item(key = "not-found") { Text(tr("Nada encontrado para “{0}”.", query.trim()), color = Zen.p.muted) }
             }
             grouped.forEach { (cat, items) ->
                 item(key = "title-${cat.name}") { SectionTitle(cat.label, accent = cat.accent(), modifier = Modifier.padding(top = 4.dp)) }
@@ -126,20 +138,30 @@ fun FoodsTab(viewModel: ZenViewModel) {
         ScrollHints(listState.canScrollBackward, listState.canScrollForward, Modifier.fillMaxSize())
     }
 
+    if (menuOpen) {
+        ZenSheet(onDismiss = { menuOpen = false }, accent = Ao, title = tr("Alimentos")) {
+            SheetOption(tr("Refazer sugestão"), tr("Volta à lista sugerida e monta uma nova dieta para revisar."), { confirm = FoodsAction.RESET })
+            SheetOption(
+                tr("Remover sem uso"), tr("Apaga os alimentos que nenhuma receita ou dieta usa."),
+                { confirm = FoodsAction.CLEAR }, enabled = foods.isNotEmpty()
+            )
+        }
+    }
+
     confirm?.let { action ->
         val reset = action == FoodsAction.RESET
-        ZenDialog(if (reset) tr("Refazer sugestão?") else tr("Remover tudo?"), { confirm = null }, accent = if (reset) Sakura else Aka, footer = {
+        ZenDialog(if (reset) tr("Refazer sugestão?") else tr("Remover sem uso?"), { confirm = null }, accent = if (reset) Sakura else Aka, footer = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ZenButton(if (reset) tr("Refazer") else tr("Remover"), {
-                    if (reset) viewModel.resetFoods() else viewModel.deleteAllFoods()
+                    if (reset) viewModel.resetFoods() else viewModel.deleteUnusedFoods()
                     confirm = null
                 }, Modifier.weight(1f), accent = if (reset) Sakura else Aka, fill = true)
                 ZenButton(tr("Cancelar"), { confirm = null }, Modifier.weight(1f), accent = Zen.p.card, fill = true)
             }
         }) {
             Text(
-                if (reset) tr("Todos os seus alimentos serão apagados e trocados pela lista sugerida. A dieta será remontada.")
-                else tr("Todos os alimentos serão apagados e as dietas perdem seus itens. Você pode cadastrar de novo ou refazer a sugestão."),
+                if (reset) tr("A lista sugerida volta e uma nova dieta é montada para você revisar. Suas receitas e a dieta ativa ficam como estão; os alimentos que elas não usam serão apagados.")
+                else tr("Só saem os alimentos que não estão em nenhuma receita nem na dieta. O resto fica como está."),
                 color = Zen.p.muted
             )
         }

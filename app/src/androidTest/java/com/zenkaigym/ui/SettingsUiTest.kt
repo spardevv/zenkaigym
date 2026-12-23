@@ -1,5 +1,6 @@
 package com.zenkaigym.ui
 
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -35,7 +36,7 @@ class SettingsUiTest {
     @After fun tearDown() = app.close()
 
     @Test fun mostraOsAjustesNoIdiomaPadrao() {
-        rule.onNodeWithText("Estilo, treino, dados e app").assertIsDisplayed()
+        rule.onNodeWithText("AJUSTES").assertIsDisplayed()
         rule.onNodeWithText("Segue o modo claro/escuro do seu celular.").assertIsDisplayed()
     }
 
@@ -85,8 +86,8 @@ class SettingsUiTest {
         rule.onNodeWithText("日本語").performScrollTo().performClick()
         rule.waitForIdle()
         assertEquals(Lang.JA, I18n.lang)
-        // O botão de voltar da subpágina leva o nome da tela anterior.
-        rule.onNodeWithText("設定").assertIsDisplayed()
+        // O botão de voltar da subpágina diz para onde volta.
+        rule.onNodeWithContentDescription("設定へ戻る").assertIsDisplayed()
     }
 
     @Test fun reverApresentacaoReabreAIntro() {

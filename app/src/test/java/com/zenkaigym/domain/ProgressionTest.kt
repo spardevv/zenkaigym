@@ -16,28 +16,6 @@ class ProgressionTest {
     }
 
     @Test
-    fun noHistoryGivesNoSuggestion() {
-        assertNull(Progression.nextWeight(emptyList(), "8-10"))
-    }
-
-    @Test
-    fun raisesWeightWhenEverySetHitsTheTop() {
-        val last = listOf(DoneSet(10, 20.0), DoneSet(10, 20.0), DoneSet(11, 20.0))
-        assertEquals(22.0, Progression.nextWeight(last, "8-10")!!, 0.001)
-    }
-
-    @Test
-    fun keepsWeightWhenSomeSetFellShort() {
-        val last = listOf(DoneSet(10, 20.0), DoneSet(8, 20.0))
-        assertEquals(20.0, Progression.nextWeight(last, "8-10")!!, 0.001)
-    }
-
-    @Test
-    fun bodyweightExercisesDoNotGainWeight() {
-        assertEquals(0.0, Progression.nextWeight(listOf(DoneSet(20, 0.0)), "15-20")!!, 0.001)
-    }
-
-    @Test
     fun personalRecordNeedsABiggerLoad() {
         assertTrue(Progression.isPersonalRecord(25.0, 22.5))
         assertFalse(Progression.isPersonalRecord(22.5, 22.5))

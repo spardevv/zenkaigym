@@ -1,5 +1,6 @@
 package com.zenkaigym.ui.screens
 
+import com.zenkaigym.domain.plural
 import com.zenkaigym.ui.components.ZenIcons
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
@@ -89,7 +90,7 @@ fun ShoppingListDialog(plan: DietPlanFull, recipes: List<RecipeFull> = emptyList
         Spacer(Modifier.height(8.dp))
         Text(tr("{0} · somando o cardápio de cada dia.", period), color = Zen.p.muted, style = MaterialTheme.typography.bodyMedium)
         if (recipeCount > 0) {
-            Text(tr("Inclui os ingredientes de {0} receitas do cardápio.", recipeCount), color = Zen.p.muted, style = MaterialTheme.typography.bodyMedium)
+            Text(plural(recipeCount, tr("Inclui os ingredientes de 1 receita do cardápio."), tr("Inclui os ingredientes de {0} receitas do cardápio.", recipeCount)), color = Zen.p.muted, style = MaterialTheme.typography.bodyMedium)
         }
 
         if (list.isEmpty) {

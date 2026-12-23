@@ -1,5 +1,9 @@
 package com.zenkaigym.ui.screens
 
+import com.zenkaigym.domain.daysText
+import com.zenkaigym.domain.setsText
+import com.zenkaigym.domain.plural
+import com.zenkaigym.domain.decimal
 import com.zenkaigym.ui.components.LocalMotionEnabled
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.remember
@@ -143,10 +147,7 @@ fun ProgressScreen(viewModel: ZenViewModel, onBack: () -> Unit) {
 
     ZenPage {
         Column(Modifier.fillMaxSize()) {
-            ZenFixedHeader(
-                tr("Evolução"), "進", accent = Daidai, subtitle = tr("Treino, dieta, peso e conquistas"),
-                back = { HeaderBar(onBack) }
-            )
+            ZenFixedHeader(tr("Evolução"), "進", accent = Daidai, back = { HeaderBar(onBack) })
             ZenTabs(
                 ProgressTab.entries.map { ZenTab(tr(it.pt), it.accent(), it.icon) },
                 tabIndex, { tabIndex = it; historyId = null }
@@ -228,7 +229,7 @@ private fun TapHint(text: String, accent: Color) {
 /** Pontos com uma casa, arredondados para baixo (9,96 não aparece como 10 antes de o título mudar). */
 private fun pointsText(points: Double): String {
     val tenths = floor(points * 10).toInt()
-    return if (tenths % 10 == 0) (tenths / 10).toString() else "%.1f".format(tenths / 10.0)
+    return if (tenths % 10 == 0) (tenths / 10).toString() else decimal(tenths / 10.0)
 }
 
 /** O título de cada família muscular e quanto falta para o próximo; o principal é a média deles. */
@@ -401,7 +402,7 @@ private fun WeekCard(s: ProgressStats) {
             Spacer(Modifier.height(4.dp))
             ZenProgressBar(s.weekSessions.toFloat() / s.plannedPerWeek, Ki)
         } else {
-            Text(tr("{0} treinos nesta semana", s.weekSessions), style = MaterialTheme.typography.titleMedium)
+            Text(plural(s.weekSessions, tr("1 treino nesta semana"), tr("{0} treinos nesta semana", s.weekSessions)), style = MaterialTheme.typography.titleMedium)
         }
         Spacer(Modifier.height(12.dp))
         val todayDow = todayDayOfWeek()
@@ -469,7 +470,7 @@ private fun TrainingOverview(s: ProgressStats) {
         SectionTitle(tr("Treinos por semana"), accent = Ki)
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatTile(tr("Média / semana"), (s.avgSessionsPerWeek * 10).roundToInt(), Modifier.weight(1f), format = { "%.1f".format(it / 10f) })
+            StatTile(tr("Média / semana"), (s.avgSessionsPerWeek * 10).roundToInt(), Modifier.weight(1f), format = { decimal(it / 10.0) })
             StatTile(tr("Melhor semana"), s.bestWeekSessions, Modifier.weight(1f))
             StatTile(tr("Melhor sequência"), s.bestWeekStreak, Modifier.weight(1f), format = { tr("{0} sem.", it) })
         }
@@ -482,14 +483,14 @@ private fun TrainingOverview(s: ProgressStats) {
             describe = { i ->
                 val back = s.sessionsPerWeek.size - 1 - i
                 val week = if (back == 0) tr("Esta semana") else tr("Há {0} sem.", back)
-                tr("{0} · {1} treinos", week, s.sessionsPerWeek[i])
+                plural(s.sessionsPerWeek[i], tr("{0} · 1 treino", week), tr("{0} · {1} treinos", week, s.sessionsPerWeek[i]))
             },
             startLabel = tr("{0} semanas atrás", s.sessionsPerWeek.size - 1),
             endLabel = tr("Agora")
         )
         if (s.plannedPerWeek > 0) {
             Spacer(Modifier.height(4.dp))
-            Text(tr("Meta: {0} treinos por semana.", s.plannedPerWeek), color = Zen.p.muted, style = MaterialTheme.typography.labelSmall)
+            Text(plural(s.plannedPerWeek, tr("Meta: 1 treino por semana."), tr("Meta: {0} treinos por semana.", s.plannedPerWeek)), color = Zen.p.muted, style = MaterialTheme.typography.labelSmall)
         }
     }
 
@@ -551,7 +552,7 @@ private fun TrainingOverview(s: ProgressStats) {
                 if (i > 0) Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(g.group.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(tr("{0} séries", g.sets), color = Zen.p.muted, style = MaterialTheme.typography.labelLarge)
+                    Text(setsText(g.sets), color = Zen.p.muted, style = MaterialTheme.typography.labelLarge)
                 }
                 Spacer(Modifier.height(3.dp))
                 ZenProgressBar(g.sets / top, Ao, height = 8.dp)
@@ -598,8 +599,8 @@ private fun DietTab(s: ProgressStats, today: Long) {
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         StatTile(tr("Média · 14 dias"), s.dietAveragePercent, Modifier.weight(1f), format = { "$it%" })
-        StatTile(tr("Sequência"), s.dietStreak, Modifier.weight(1f), format = { tr("{0} dias", it) }, accent = if (s.dietStreak >= 3) Midori else null)
-        StatTile(tr("Melhor"), s.bestDietStreak, Modifier.weight(1f), format = { tr("{0} dias", it) })
+        StatTile(tr("Sequência"), s.dietStreak, Modifier.weight(1f), format = { daysText(it) }, accent = if (s.dietStreak >= 3) Midori else null)
+        StatTile(tr("Melhor"), s.bestDietStreak, Modifier.weight(1f), format = { daysText(it) })
     }
 
     ZenCard(accent = Midori, entranceIndex = 1) {
@@ -634,7 +635,7 @@ private fun DietTab(s: ProgressStats, today: Long) {
             endLabel = tr("Hoje")
         )
         Spacer(Modifier.height(4.dp))
-        Text(tr("{0} refeições registradas no total.", s.mealsDone), color = Zen.p.muted, style = MaterialTheme.typography.labelSmall)
+        Text(plural(s.mealsDone, tr("1 refeição registrada no total."), tr("{0} refeições registradas no total.", s.mealsDone)), color = Zen.p.muted, style = MaterialTheme.typography.labelSmall)
     }
 }
 
@@ -653,17 +654,17 @@ private fun WeightTab(
         ZenCard(accent = Daidai, entranceIndex = 0) {
             SectionTitle(tr("Evolução do peso"), accent = Daidai)
             Spacer(Modifier.height(10.dp))
-            if (w != null) Text("%.1f kg".format(w.current), style = MaterialTheme.typography.displayMedium)
+            if (w != null) Text(decimal(w.current) + " kg", style = MaterialTheme.typography.displayMedium)
             EmptyProgress("秤", Daidai, tr("Registre seu peso aqui ao menos duas vezes para ver a evolução."))
         }
         WeightLogCard(weights, onRegister, onEdit, onRemove)
         return
     }
     fun tenths(v: Double) = (v * 10).roundToInt()
-    fun signed(tenth: Int) = (if (tenth > 0) "+" else if (tenth < 0) "−" else "") + "%.1f".format(abs(tenth) / 10f)
+    fun signed(tenth: Int) = (if (tenth > 0) "+" else if (tenth < 0) "−" else "") + decimal(abs(tenth) / 10.0)
 
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        StatTile(tr("Atual"), tenths(w.current), Modifier.weight(1f), format = { "%.1f kg".format(it / 10f) })
+        StatTile(tr("Atual"), tenths(w.current), Modifier.weight(1f), format = { decimal(it / 10.0) + " kg" })
         StatTile(tr("Desde o início"), tenths(w.change), Modifier.weight(1f), format = { signed(it) + " kg" })
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -685,7 +686,7 @@ private fun WeightTab(
         WeightTrendChart(weights.takeLast(24), Daidai)
         Spacer(Modifier.height(6.dp))
         Text(
-            tr("Menor {0} kg · Maior {1} kg · {2} registros", "%.1f".format(w.min), "%.1f".format(w.max), w.entries),
+            tr("Menor {0} kg · Maior {1} kg · {2} registros", decimal(w.min), decimal(w.max), w.entries),
             color = Zen.p.muted, style = MaterialTheme.typography.labelSmall
         )
     }
@@ -699,9 +700,9 @@ private fun WeightTrendChart(entries: List<WeightEntry>, color: Color) {
     val min = entries.minOf { it.weightKg }
     val max = entries.maxOf { it.weightKg }
     val outlineColor = if (needsInkOutline(color, p.card)) p.ink else null
-    val summary = tr("Evolução do peso: de {0} kg para {1} kg", "%.1f".format(entries.first().weightKg), "%.1f".format(entries.last().weightKg))
+    val summary = tr("Evolução do peso: de {0} kg para {1} kg", decimal(entries.first().weightKg), decimal(entries.last().weightKg))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text("%.1f kg".format(max), color = p.muted, style = MaterialTheme.typography.labelSmall)
+        Text(decimal(max) + " kg", color = p.muted, style = MaterialTheme.typography.labelSmall)
     }
     Canvas(Modifier.fillMaxWidth().height(130.dp).semantics { contentDescription = summary }) {
         val padX = 10.dp.toPx()
@@ -741,7 +742,7 @@ private fun WeightTrendChart(entries: List<WeightEntry>, color: Color) {
         }
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text("%.1f kg".format(min), color = p.muted, style = MaterialTheme.typography.labelSmall)
+        Text(decimal(min) + " kg", color = p.muted, style = MaterialTheme.typography.labelSmall)
         Text(
             "${formatEpochDay(entries.first().epochDay)} → ${formatEpochDay(entries.last().epochDay)}",
             color = p.muted, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.End
@@ -802,6 +803,6 @@ private fun EmptyProgress(kanji: String, accent: Color, text: String) {
 }
 
 /** Volume legível: até 999 em kg, depois em toneladas. */
-internal fun volumeText(kg: Int): String = if (kg >= 1000) "%.1f t".format(kg / 1000f) else "$kg kg"
+internal fun volumeText(kg: Int): String = if (kg >= 1000) decimal(kg / 1000.0) + " t" else "$kg kg"
 
-private fun kgText(kg: Double): String = if (kg % 1.0 == 0.0) kg.toLong().toString() else "%.1f".format(kg)
+private fun kgText(kg: Double): String = decimal(kg, trim = true)

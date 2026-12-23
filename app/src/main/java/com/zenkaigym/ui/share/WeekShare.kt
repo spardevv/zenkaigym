@@ -1,5 +1,6 @@
 package com.zenkaigym.ui.share
 
+import com.zenkaigym.domain.decimal
 import com.zenkaigym.domain.Titles
 import com.zenkaigym.domain.AppStyle
 import com.zenkaigym.data.entity.Sex
@@ -200,5 +201,5 @@ object WeekShare {
     }
 
     private fun volume(kg: Double): String =
-        if (kg >= 1000) "%.1f t".format(java.util.Locale.US, kg / 1000) else "${kg.roundToInt()} kg"
+        if (kg >= 1000) decimal(kg / 1000) + " t" else "${kg.roundToInt()} kg"
 }

@@ -1,5 +1,6 @@
 package com.zenkaigym.ui
 
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollTo
 import android.content.res.Configuration
@@ -68,6 +69,15 @@ class NavigationUiTest {
         rule.waitForIdle()
     }
 
+    /** Telas com este título no cabeçalho (o mesmo texto também aparece nos quadros do menu). */
+    private fun screenCount(title: String) =
+        rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and hasText(title)).fetchSemanticsNodes().size
+
+    private fun waitForScreen(title: String) {
+        rule.waitUntil(5_000) { screenCount(title) > 0 }
+        rule.waitForIdle()
+    }
+
     private fun openMenu() {
         rule.onNodeWithContentDescription("Abrir menu").performClick()
         waitForText("Para onde agora?")
@@ -78,7 +88,7 @@ class NavigationUiTest {
         rule.waitUntil(10_000) { rule.onAllNodesWithTextCount("FEITO") > 0 }
         rule.onNodeWithContentDescription("Mais opções da refeição").performClick()
         rule.onNodeWithText("Ver no cardápio").performClick()
-        waitForText("Meta, horários e refeições")
+        waitForScreen("DIETA")
     }
 
     /** Posição do aviso [text] na tela, depois de ele assentar. */
@@ -118,7 +128,7 @@ class NavigationUiTest {
             .assert(hasContentDescription("Semana · ", substring = true))
             .assert(hasContentDescription("Hoje: ", substring = true))
             .performClick()
-        waitForText("Treino, dieta, peso e conquistas")
+        waitForScreen("EVOLUÇÃO")
     }
 
     private fun hasClickLabel(label: String) =
@@ -128,14 +138,10 @@ class NavigationUiTest {
 
     @Test fun menuAbreCadaTela() {
         start()
-        listOf(
-            "TREINO" to "Dias, horários e ficha", "DIETA" to "Meta, horários e refeições",
-            "EVOLUÇÃO" to "Treino, dieta, peso e conquistas", "PERFIL" to "Seus dados",
-            "AJUSTES" to "Estilo, treino, dados e app"
-        ).forEach { (tile, subtitle) ->
+        listOf("TREINO", "DIETA", "EVOLUÇÃO", "PERFIL", "AJUSTES").forEach { tile ->
             openMenu()
             rule.onNodeWithText(tile).performClick()
-            waitForText(subtitle)
+            waitForScreen(tile)
             rule.onNodeWithContentDescription("Ir para o Dojo").performClick()
             rule.waitUntil(5_000) { rule.onAllNodes(hasContentDescription("Abrir menu")).fetchSemanticsNodes().isNotEmpty() }
             rule.waitForIdle()
@@ -143,15 +149,24 @@ class NavigationUiTest {
         }
     }
 
+    @Test fun cabecalhoDasTelasOcupaUmaLinha() {
+        start(); openMenu(); rule.onNodeWithText("TREINO").performClick(); waitForScreen("TREINO")
+        val title = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and hasText("TREINO")).fetchSemanticsNode().boundsInRoot
+        listOf("Voltar para o menu", "Ir para o Dojo", "Mais opções").forEach {
+            val button = rule.onNodeWithContentDescription(it).fetchSemanticsNode().boundsInRoot
+            assertTrue("$it em $button, título em $title", title.center.y in button.top..button.bottom)
+        }
+    }
+
     @Test fun telaAbertaVoltaParaOMenu() {
-        start(); openMenu(); rule.onNodeWithText("TREINO").performClick(); waitForText("Dias, horários e ficha")
+        start(); openMenu(); rule.onNodeWithText("TREINO").performClick(); waitForScreen("TREINO")
         rule.onNodeWithContentDescription("Voltar para o menu").performClick()
         waitForText("Para onde agora?")
-        rule.waitUntil(5_000) { rule.onAllNodesWithTextCount("Dias, horários e ficha") == 0 }
+        rule.waitUntil(5_000) { screenCount("TREINO") == 0 }
     }
 
     @Test fun subPaginaDosAjustesTambemLevaAoDojo() {
-        start(); openMenu(); rule.onNodeWithText("AJUSTES").performClick(); waitForText("Estilo, treino, dados e app")
+        start(); openMenu(); rule.onNodeWithText("AJUSTES").performClick(); waitForScreen("AJUSTES")
         rule.onNodeWithText("Sobre").performScrollTo().performClick()
         waitForText("Aviso de saúde".uppercase())
         rule.onNodeWithContentDescription("Ir para o Dojo").performClick()
@@ -160,7 +175,7 @@ class NavigationUiTest {
 
     @Test fun cartaoDeNivelMostraOndeVoceEsta() {
         start(setup = { withLoggedSet() })
-        openMenu(); rule.onNodeWithText("EVOLUÇÃO").performClick(); waitForText("Treino, dieta, peso e conquistas")
+        openMenu(); rule.onNodeWithText("EVOLUÇÃO").performClick(); waitForScreen("EVOLUÇÃO")
         rule.onNodeWithText("NÍVEL ", substring = true).performClick()
         waitForText("VOCÊ ESTÁ NO")
         // Mostra também o título de cada grupo.
@@ -175,13 +190,13 @@ class NavigationUiTest {
         rule.onNodeWithText("Sem ficha ainda").assertIsDisplayed()
         rule.onNodeWithText("Sem perfil ainda").assertIsDisplayed()
         rule.onNodeWithText("PERFIL").performClick()
-        waitForText("Seus dados")
+        waitForScreen("PERFIL")
     }
 
     @Test fun voltarDeQualquerTelaLevaAoDojo() {
-        start(); openMenu(); rule.onNodeWithText("TREINO").performClick(); waitForText("Dias, horários e ficha")
+        start(); openMenu(); rule.onNodeWithText("TREINO").performClick(); waitForScreen("TREINO")
         Espresso.pressBack()
-        rule.waitUntil(5_000) { rule.onAllNodesWithTextCount("Dias, horários e ficha") == 0 }
+        rule.waitUntil(5_000) { screenCount("TREINO") == 0 }
         rule.waitForIdle()
         rule.onNodeWithContentDescription("Abrir menu").assertIsDisplayed()
         assertEquals(0, rule.onAllNodesWithTextCount("Para onde agora?"))
@@ -197,13 +212,13 @@ class NavigationUiTest {
 
     @Test fun dietaReabreNoCardapio() {
         // A aba escolhida não sobrevive à saída da tela: ao voltar à Dieta, abre de novo no Cardápio.
-        start(); openMenu(); rule.onNodeWithText("DIETA").performClick(); waitForText("Meta, horários e refeições")
+        start(); openMenu(); rule.onNodeWithText("DIETA").performClick(); waitForScreen("DIETA")
         rule.onNodeWithText("Alimentos").performClick()
         rule.onNodeWithText("Alimentos").assertIsSelected()
         Espresso.pressBack()
-        rule.waitUntil(5_000) { rule.onAllNodesWithTextCount("Meta, horários e refeições") == 0 }
+        rule.waitUntil(5_000) { screenCount("DIETA") == 0 }
         rule.waitForIdle()
-        openMenu(); rule.onNodeWithText("DIETA").performClick(); waitForText("Meta, horários e refeições")
+        openMenu(); rule.onNodeWithText("DIETA").performClick(); waitForScreen("DIETA")
         rule.onNodeWithText("Cardápio").assertIsSelected()
     }
 
@@ -215,11 +230,11 @@ class NavigationUiTest {
     @Test fun telaLargaMostraColunaSemSelo() {
         start(wide = true)
         assertEquals(0, rule.onAllNodes(hasContentDescription("Abrir menu")).fetchSemanticsNodes().size)
-        rule.onNodeWithText("TREINO").performClick(); waitForText("Dias, horários e ficha")
+        rule.onNodeWithText("TREINO").performClick(); waitForScreen("TREINO")
         // Sem tela de menu não há para onde voltar além do Dojo.
         assertEquals(0, rule.onAllNodes(hasContentDescription("Voltar para o menu")).fetchSemanticsNodes().size)
         Espresso.pressBack()
-        rule.waitUntil(5_000) { rule.onAllNodesWithTextCount("Dias, horários e ficha") == 0 }
-        assertEquals(0, rule.onAllNodesWithTextCount("Dias, horários e ficha"))
+        rule.waitUntil(5_000) { screenCount("TREINO") == 0 }
+        assertEquals(0, screenCount("TREINO"))
     }
 }

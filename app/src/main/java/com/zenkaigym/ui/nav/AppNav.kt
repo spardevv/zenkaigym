@@ -80,7 +80,6 @@ import com.zenkaigym.ui.screens.ProgressScreen
 import com.zenkaigym.ui.screens.SettingsScreen
 import com.zenkaigym.ui.screens.TrainSessionScreen
 import com.zenkaigym.ui.screens.WorkoutScreen
-import com.zenkaigym.util.dayOfWeekFromEpochDay
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.EnterTransition

@@ -54,6 +54,19 @@ class WorkoutUiTest {
         rule.onNodeWithText("Nova sugestão").assertIsDisplayed()
     }
 
+    @Test fun janelaDoExercicioMudaRepeticoesEOrdem() {
+        start()
+        fun items() = app.viewModel.activeWorkout.value!!.days.first { it.day.dayOfWeek == com.zenkaigym.util.todayDayOfWeek() }
+            .items.sortedBy { it.item.position }
+        val target = items().first { it.exercise.kind == com.zenkaigym.data.entity.ExerciseKind.COMPOUND }
+        rule.onAllNodesWithText(target.exercise.name).onFirst().performClick()
+        rule.onNodeWithContentDescription("Aumentar repetições").performClick()
+        rule.waitUntil(5_000) { items().first { it.item.id == target.item.id }.item.reps != target.item.reps }
+        val position = items().indexOfFirst { it.item.id == target.item.id }
+        rule.onNodeWithContentDescription("Descer exercício").performClick()
+        rule.waitUntil(5_000) { items().indexOfFirst { it.item.id == target.item.id } == position + 1 }
+    }
+
     @Test fun agendaMostraOsDias() {
         start()
         rule.onNodeWithText("Agenda").performClick()

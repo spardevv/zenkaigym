@@ -74,7 +74,6 @@ import com.zenkaigym.ui.components.ZenButton
 import com.zenkaigym.ui.components.ZenCard
 import com.zenkaigym.ui.components.ZenChip
 import com.zenkaigym.ui.components.ZenField
-import com.zenkaigym.ui.components.ZenHeader
 import com.zenkaigym.ui.components.ZenPage
 import com.zenkaigym.ui.components.currentWindowLayout
 import com.zenkaigym.ui.theme.Aka
@@ -96,6 +95,8 @@ fun SetupScreen(viewModel: ZenViewModel) {
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     var step by rememberSaveable { mutableIntStateOf(0) }
     val activeWorkout by viewModel.activeWorkout.collectAsStateWithLifecycle()
+    val proposedWorkout by viewModel.proposedWorkout.collectAsStateWithLifecycle()
+    val proposedDiet by viewModel.proposedDiet.collectAsStateWithLifecycle()
     var height by remember { mutableStateOf("") }
     var weight by remember { mutableStateOf("") }
     var age by remember { mutableStateOf("") }
@@ -199,9 +200,24 @@ fun SetupScreen(viewModel: ZenViewModel) {
                 }
                 2 -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ZenButton(tr("Voltar"), { step = 1 }, accent = Zen.p.card)
-                    ZenButton(tr("Continuar para a dieta"), { step = 3 }, Modifier.weight(1f), accent = Midori, fill = true, enabled = busy == null && activeWorkout != null)
+                    // Um botão só: aceita a sugestão à vista e segue; se ela já foi aceita (voltou da dieta), só segue.
+                    val proposal = proposedWorkout
+                    ZenButton(
+                        if (proposal != null) tr("Aceitar e continuar") else tr("Continuar"),
+                        {
+                            proposal?.let { viewModel.acceptWorkout(it.plan.id) }
+                            step = 3
+                        },
+                        Modifier.weight(1f), accent = Midori, fill = true, enabled = busy == null && (proposal != null || activeWorkout != null)
+                    )
                 }
-                else -> ZenButton(tr("Voltar"), { step = 2 }, accent = Zen.p.card, small = true)
+                else -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ZenButton(tr("Voltar"), { step = 2 }, accent = Zen.p.card)
+                    ZenButton(
+                        tr("Aceitar dieta e ir para o Dojo"), { proposedDiet?.let { viewModel.acceptDietAndFinish(it.plan.id) } },
+                        Modifier.weight(1f), accent = Midori, fill = true, enabled = busy == null && proposedDiet != null
+                    )
+                }
             }
         }
       }
@@ -335,6 +351,8 @@ private fun WorkoutReviewStep(viewModel: ZenViewModel) {
             color = Zen.p.muted, style = MaterialTheme.typography.bodyMedium
         )
         Spacer(Modifier.height(10.dp))
+        if (proposed != null) ZenButton(tr("Outra sugestão"), viewModel::generateWorkout, accent = Sakura, small = true)
+        else IconText(tr("Treino aceito"), trailing = ZenIcons.Check, color = Midori, style = MaterialTheme.typography.labelLarge)
         plan.days.sortedBy { weekStart.position(it.day.dayOfWeek) }.forEach { day ->
             val minutes = availability.firstOrNull { it.dayOfWeek == day.day.dayOfWeek }
                 ?.let { TimeWindow.fromStored(it.startTime, it.endTime) }?.durationLabel()
@@ -351,15 +369,6 @@ private fun WorkoutReviewStep(viewModel: ZenViewModel) {
                     )
                 }
             }
-        }
-        Spacer(Modifier.height(12.dp))
-        if (proposed != null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ZenButton(tr("Aceitar treino"), { viewModel.acceptWorkout(proposed!!.plan.id) }, Modifier.weight(1f), accent = Midori, fill = true)
-                ZenButton(tr("Outra"), viewModel::generateWorkout, Modifier.weight(1f), accent = Sakura, fill = true)
-            }
-        } else {
-            IconText(tr("Treino aceito"), trailing = ZenIcons.Check, color = Midori, style = MaterialTheme.typography.labelLarge)
         }
     }
 }
@@ -394,8 +403,6 @@ private fun DietStep(viewModel: ZenViewModel) {
                 color = Zen.p.muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp)
             )
             Spacer(Modifier.height(12.dp))
-            ZenButton(tr("Aceitar dieta e ir para o Dojo"), { viewModel.acceptDietAndFinish(plan.plan.id) }, accent = Midori, fill = true)
-            Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ZenButton(tr("Outra"), viewModel::generateDiet, Modifier.weight(1f), accent = Sakura, fill = true, small = true)
                 ZenButton(tr("Dia do lixo…"), { custom = true }, Modifier.weight(1f), accent = Zen.p.card, fill = true, small = true)

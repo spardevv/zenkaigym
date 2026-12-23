@@ -262,6 +262,18 @@ data class WaterLog(
     val ml: Int
 )
 
+/**
+ * Metas que passaram a valer em [epochDay] e valem até o registro seguinte. O primeiro registro usa o dia 0:
+ * vale para tudo o que veio antes. Assim mudar os ajustes hoje não altera sequências, XP e nível já conquistados.
+ */
+@Entity(tableName = "goal_log")
+data class GoalLog(
+    @PrimaryKey val epochDay: Long,
+    val workoutsPerWeek: Int,
+    val mealsPerDay: Int,
+    val waterMl: Int
+)
+
 /** Agenda de refeições do usuário: uma linha por refeição do dia, com seu horário (HH:mm). */
 @Entity(tableName = "meal_slot")
 data class MealSlot(

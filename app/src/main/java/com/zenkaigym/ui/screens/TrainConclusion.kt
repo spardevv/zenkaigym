@@ -1,5 +1,6 @@
 package com.zenkaigym.ui.screens
 
+import com.zenkaigym.domain.decimal
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -102,4 +103,4 @@ fun TrainConclusion(
     }
 }
 
-private fun kgLabel(kg: Double): String = if (kg % 1.0 == 0.0) kg.toLong().toString() else "%.1f".format(kg)
+private fun kgLabel(kg: Double): String = decimal(kg, trim = true)

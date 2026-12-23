@@ -3,6 +3,7 @@ package com.zenkaigym.domain
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import java.util.Locale
 
 /** Idiomas de fato disponíveis no app. */
 enum class Lang { PT, EN, JA }
@@ -40,7 +41,7 @@ object I18n {
         }
     }
 
-    fun select(choice: AppLanguage, systemLanguage: String = java.util.Locale.getDefault().language) {
+    fun select(choice: AppLanguage, systemLanguage: String = Locale.getDefault().language) {
         current = resolve(choice, systemLanguage)
     }
 }
@@ -60,3 +61,17 @@ fun tr(pt: String, vararg args: Any?): String {
     if (args.isEmpty()) return text
     return placeholder.replace(text) { m -> args.getOrNull(m.groupValues[1].toInt())?.toString() ?: m.value }
 }
+
+/** Número com [digits] casas e a vírgula ou o ponto do idioma do app; [trim] tira os zeros que sobram (78,0 → 78). */
+fun decimal(value: Double, digits: Int = 1, trim: Boolean = false): String {
+    val text = String.format(Locale.US, "%.${digits}f", value)
+    val short = if (trim && digits > 0) text.trimEnd('0').trimEnd('.') else text
+    return if (I18n.lang == Lang.PT) short.replace('.', ',') else short
+}
+
+/** Texto do singular ("1 treino") ou do plural ("2 treinos"), já traduzidos por quem chama. */
+fun plural(count: Int, one: String, many: String): String = if (count == 1) one else many
+
+fun setsText(count: Int): String = plural(count, tr("1 série"), tr("{0} séries", count))
+fun exercisesText(count: Int): String = plural(count, tr("1 exercício"), tr("{0} exercícios", count))
+fun daysText(count: Int): String = plural(count, tr("1 dia"), tr("{0} dias", count))

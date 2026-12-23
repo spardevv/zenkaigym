@@ -4,6 +4,7 @@ import com.zenkaigym.data.entity.Exercise
 import com.zenkaigym.data.entity.ExerciseKind
 import com.zenkaigym.data.entity.WaterLog
 import com.zenkaigym.data.entity.Goal
+import com.zenkaigym.data.entity.GoalLog
 import com.zenkaigym.data.entity.MealCheck
 import com.zenkaigym.data.entity.MealType
 import com.zenkaigym.data.entity.MuscleGroup
@@ -28,16 +29,20 @@ class ProgressTest {
 
     private fun set(day: Long, ex: Long, index: Int, reps: Int, kg: Double) = SetLog(epochDay = day, exerciseId = ex, setIndex = index, reps = reps, weightKg = kg)
 
+    /** Sem [logs], cada dia com séries é um treino concluído (a regra do que conta como treino tem testes próprios). */
     private fun input(
         sets: List<SetLog> = emptyList(),
-        logs: List<WorkoutLog> = emptyList(),
+        logs: List<WorkoutLog> = sets.map { it.epochDay }.distinct().map { WorkoutLog(it) },
         checks: List<MealCheck> = emptyList(),
         weights: List<WeightEntry> = emptyList(),
         goal: Goal = Goal.MAINTAIN,
         planned: Int = 3,
         meals: Int = 3,
-        day: Long = today
-    ) = ProgressInput(sets, listOf(bench, squat, bike), logs, checks, meals, weights, goal, planned, day, monday)
+        day: Long = today,
+        water: List<WaterLog> = emptyList(),
+        waterGoal: Int = 2000,
+        goals: List<GoalLog> = emptyList()
+    ) = ProgressInput(sets, listOf(bench, squat, bike), logs, checks, meals, weights, goal, planned, day, monday, water, waterGoal, goals = goals)
 
     // ---- Nível ----
 
@@ -96,16 +101,45 @@ class ProgressTest {
     }
 
     @Test
-    fun sessao_contaPorSerieOuPorTreinoConcluido_naoPorPulado() {
+    fun sessao_contaPorSeriesOuPorTreinoConcluido_naoPorPulado() {
         val s = Progress.compute(
             input(
-                sets = listOf(set(today - 3, 1, 1, 10, 50.0), set(today - 3, 1, 2, 10, 50.0)),
+                sets = (1..5).map { set(today - 3, 1, it, 10, 50.0) },
                 logs = listOf(WorkoutLog(today - 1, finished = true), WorkoutLog(today - 2, finished = false))
             )
         )
-        assertEquals(2, s.totalSessions) // dia com séries + dia concluído; o pulado não conta
-        assertEquals(2, s.totalSets)
-        assertEquals(1000.0, s.totalVolumeKg, 0.001)
+        assertEquals(2, s.totalSessions) // dia com 5 séries + dia concluído; o pulado não conta
+        assertEquals(5, s.totalSets)
+        assertEquals(2500.0, s.totalVolumeKg, 0.001)
+    }
+
+    @Test
+    fun sessao_poucasSeriesSemConcluir_naoContamComoTreino_masAsSeriesValem() {
+        val s = Progress.compute(input(sets = (1..4).map { set(today, 1, it, 10, 50.0) }, logs = emptyList()))
+        assertEquals(0, s.totalSessions)
+        assertEquals(false, s.weekDots[0])
+        assertEquals(4, s.totalSets)
+        assertEquals(4 * XpRules.SET, s.level.xp)
+    }
+
+    @Test
+    fun sessao_umaSerieComOTreinoConcluido_conta() {
+        assertEquals(1, Progress.compute(input(sets = listOf(set(today, 1, 1, 10, 50.0)), logs = listOf(WorkoutLog(today)))).totalSessions)
+    }
+
+    @Test
+    fun sessao_cardioContaAPartirDeQuinzeMinutos() {
+        val warmup = Progress.compute(input(sets = listOf(set(today, 3, 1, 5, 0.0)), logs = emptyList()))
+        val run = Progress.compute(input(sets = listOf(set(today, 3, 1, 15, 0.0)), logs = emptyList()))
+        assertEquals(0, warmup.totalSessions)
+        assertEquals(1, run.totalSessions)
+    }
+
+    @Test
+    fun primeiroDia_eODoRegistroMaisAntigo() {
+        assertEquals(today, Progress.compute(input()).firstDay)
+        val weights = listOf(WeightEntry(1, today - 2, 80.0), WeightEntry(2, today, 79.0))
+        assertEquals(today - 2, Progress.compute(input(weights = weights)).firstDay)
     }
 
     @Test
@@ -231,11 +265,57 @@ class ProgressTest {
         assertEquals(100, s.weekDietPercent)
     }
 
+    // ---- Metas da época ----
+
+    private fun goal(day: Long, workouts: Int = 3, meals: Int = 3, water: Int = 2000) = GoalLog(day, workouts, meals, water)
+
+    /** Três treinos na semana passada (segunda, quarta e sexta). */
+    private val lastWeek = listOf(today - 7, today - 5, today - 3).map { set(it, 1, 1, 8, 50.0) }
+
     @Test
-    fun longestRun_listaVaziaEEmbaralhada() {
-        assertEquals(0, Progress.longestRun(emptyList()))
-        assertEquals(3, Progress.longestRun(listOf(1, 2, 3, 7, 8)))
-        assertEquals(1, Progress.longestRun(listOf(5)))
+    fun aumentarOsTreinosHoje_naoTiraASemanaJaCumprida() {
+        val s = Progress.compute(input(sets = lastWeek, planned = 5, goals = listOf(goal(0), goal(today, workouts = 5))))
+        assertEquals(1, s.perfectWeeks)
+        assertEquals(1, s.weekStreak)
+        assertEquals(5, s.plannedPerWeek) // a semana atual mostra a meta nova
+    }
+
+    @Test
+    fun diminuirOsTreinosHoje_naoCompletaSemanaQueFicouDevendo() {
+        val s = Progress.compute(input(sets = lastWeek, planned = 2, goals = listOf(goal(0, workouts = 4), goal(today, workouts = 2))))
+        assertEquals(0, s.perfectWeeks)
+    }
+
+    @Test
+    fun aumentarNoMeioDaSemana_soCobraNaSemanaSeguinte() {
+        val s = Progress.compute(input(sets = lastWeek, planned = 5, goals = listOf(goal(0), goal(today - 2, workouts = 5))))
+        assertEquals(1, s.perfectWeeks)
+    }
+
+    @Test
+    fun mudarRefeicoesHoje_mantemASequenciaDaDieta() {
+        val meals = listOf(MealType.BREAKFAST, MealType.LUNCH, MealType.DINNER)
+        val checks = (1L..3L).flatMap { back -> meals.map { done(today - back, it) } }
+        val s = Progress.compute(input(checks = checks, meals = 5, goals = listOf(goal(0), goal(today, meals = 5))))
+        assertEquals(3, s.dietStreak)
+        assertEquals(listOf(1f, 1f, 1f, 0f), s.dietDaily.takeLast(4))
+        assertEquals(3f / 7f, s.dietWeekly[6], 0.001f)
+    }
+
+    @Test
+    fun mudarAMetaDeAgua_naoApagaDiasJaCumpridos() {
+        val water = listOf(WaterLog(today - 1, 2000), WaterLog(today, 2000))
+        val s = Progress.compute(input(water = water, waterGoal = 2500, goals = listOf(goal(0), goal(today, water = 2500))))
+        assertEquals(1, s.waterGoalDays)
+    }
+
+    @Test
+    fun mudarAsMetasHoje_naoMudaDesafiosCumpridosNemXp() {
+        val before = Progress.compute(input(sets = lastWeek, goals = listOf(goal(0))))
+        val after = Progress.compute(input(sets = lastWeek, planned = 6, meals = 6, goals = listOf(goal(0), goal(today, 6, 6, 3000))))
+        assertTrue(before.challengesCompleted > 0)
+        assertEquals(before.challengesCompleted, after.challengesCompleted)
+        assertEquals(before.level.xp, after.level.xp)
     }
 
     // ---- Peso ----

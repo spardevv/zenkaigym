@@ -9,8 +9,6 @@ import kotlin.math.max
 import kotlin.math.min
 
 val Washi = Color(0xFFF3F0E8)     // papel
-val Stone = Color(0xFF7A7A7A)     // cinza
-val Ink2 = Color(0xFF202226)
 
 /** Conjunto de acentos em uso; definido pelo ZenkaigymTheme conforme o estilo e o modo claro/escuro. */
 enum class AccentSet { SHONEN_LIGHT, SHONEN_DARK, KAWAII_LIGHT, KAWAII_DARK, ISEKAI_LIGHT, ISEKAI_DARK }

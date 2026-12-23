@@ -35,14 +35,6 @@ data class ExerciseProgress(val sessions: List<SessionSummary>) {
 
     val best: Double get() = trend.maxOrNull() ?: 0.0
 
-    /** Dia do recorde; em empate vale o mais antigo, que foi quando ele surgiu. */
-    val bestDay: Long?
-        get() {
-            val values = trend
-            val top = values.maxOrNull() ?: return null
-            return sessions[values.indexOfFirst { it == top }].epochDay
-        }
-
     /** Diferença entre a última sessão e a primeira; null com menos de duas sessões. */
     val change: Double? get() = if (sessions.size < 2) null else trend.last() - trend.first()
 

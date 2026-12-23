@@ -1,6 +1,7 @@
 package com.zenkaigym.domain
 
 import com.zenkaigym.data.entity.Exercise
+import com.zenkaigym.data.entity.ExerciseKind
 import com.zenkaigym.data.entity.MuscleGroup
 import com.zenkaigym.data.entity.WorkoutDay
 import com.zenkaigym.data.entity.WorkoutDayFull
@@ -37,6 +38,15 @@ class WorkoutSwapsTest {
         assertEquals(listOf(frontal, press), swapped.items.map { it.exercise })
         // Séries e repetições da ficha continuam.
         assertEquals(day.items.map { it.item }, swapped.items.map { it.item })
+    }
+
+    @Test
+    fun trocaPorOutroTipo_ajustaAsRepeticoesSoNaqueleDia() {
+        val hold = Exercise(5, "Isometria lateral", MuscleGroup.SHOULDERS_SIDE, ExerciseKind.HOLD)
+        val item = WorkoutSwaps.apply(day, listOf(WorkoutSwap(1, 10, hold.id)), all + hold).items.first().item
+        assertEquals("30-45s", item.reps)
+        assertEquals(3, item.sets)
+        assertEquals("10-12", day.items.first().item.reps)
     }
 
     @Test

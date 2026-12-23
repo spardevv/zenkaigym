@@ -1,5 +1,6 @@
 package com.zenkaigym.ui.components
 
+import com.zenkaigym.domain.decimal
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.draw.clip
 import com.zenkaigym.domain.tr
@@ -128,7 +129,7 @@ fun FoodCategory.accent(): Color = when (this) {
 
 fun FoodCategory.shortLabel() = if (this == FoodCategory.CARB) tr("Carbo") else label
 
-fun Double.fmt() = if (this % 1.0 == 0.0) toInt().toString() else "%.1f".format(this)
+fun Double.fmt() = decimal(this, trim = true)
 
 /** Caixa de horário tocável (HH:mm). */
 @Composable
@@ -201,11 +202,16 @@ fun ConfirmDialog(title: String, message: String, confirmLabel: String, onConfir
 
 /** Ajuste de quantidade: menos, valor, mais. */
 @Composable
-fun Stepper(label: String, onMinus: () -> Unit, onPlus: () -> Unit, modifier: Modifier = Modifier) {
+fun Stepper(
+    label: String, onMinus: () -> Unit, onPlus: () -> Unit, modifier: Modifier = Modifier,
+    /** Para o leitor de tela, quando há mais de um ajuste na mesma janela. */
+    minusLabel: String = tr("Diminuir"), plusLabel: String = tr("Aumentar"),
+    minusIcon: ImageVector = ZenIcons.Minus, plusIcon: ImageVector = ZenIcons.Plus
+) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        MiniButton(ZenIcons.Minus, onMinus)
+        MiniButton(minusIcon, onMinus, description = minusLabel)
         Text(label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f, fill = false))
-        MiniButton(ZenIcons.Plus, onPlus)
+        MiniButton(plusIcon, onPlus, description = plusLabel)
     }
 }
 

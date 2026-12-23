@@ -1,7 +1,9 @@
 package com.zenkaigym.data.repo
 
+import com.zenkaigym.domain.RepLadder
 import com.zenkaigym.domain.NameValidator
 import com.zenkaigym.domain.tr
+import com.zenkaigym.domain.windowsByDay
 import android.content.Context
 import android.net.Uri
 import android.util.Log
@@ -14,7 +16,10 @@ import com.zenkaigym.data.CatalogRecipe
 import com.zenkaigym.data.RecipeCatalog
 import com.zenkaigym.data.entity.Availability
 import com.zenkaigym.data.entity.DietPlan
+import com.zenkaigym.data.entity.ExerciseKind
 import com.zenkaigym.data.entity.Food
+import com.zenkaigym.data.entity.Goal
+import com.zenkaigym.data.entity.GoalLog
 import com.zenkaigym.data.entity.FoodCategory
 import com.zenkaigym.data.entity.Recipe
 import com.zenkaigym.data.entity.RecipeFull
@@ -72,6 +77,7 @@ class ZenRepository(
     val profile = profileDao.observeProfile()
     val weights = profileDao.observeWeights()
     val availability = profileDao.observeAvailability()
+    val goals = profileDao.observeGoals()
     val foods = foodDao.observeFoods()
     val recipes = recipeDao.observeRecipes()
     val exercises = workoutDao.observeExercises()
@@ -96,19 +102,31 @@ class ZenRepository(
         }
         if (dietDao.getSlots().isEmpty()) dietDao.insertSlots(MealSchedule.build(4))
         if (seedFoods && foodDao.getFoods().isEmpty()) foodDao.insertAll(FoodExamples.all())
-        // Mantém cerca de um ano de refeições marcadas: alimentam o gráfico de aderência da dieta.
-        dietDao.pruneChecksBefore(todayEpochDay() - HISTORY_DAYS)
         // Trocas valem só no próprio dia; os extras ficam até o fim da semana para o saldo semanal da dieta.
         workoutDao.pruneSwapsBefore(todayEpochDay())
         dietDao.pruneExtrasBefore(weekStart.weekStartOf(todayEpochDay()))
+        recordGoals()
+    }
+
+    /**
+     * Anota as metas atuais se mudaram: elas valem de hoje em diante e o histórico continua medido pelas antigas.
+     * O primeiro registro vale desde sempre (dia 0). Chamar depois de mudar agenda, refeições ou peso.
+     */
+    private suspend fun recordGoals() {
+        val profile = profileDao.getProfile() ?: return
+        val latest = profileDao.latestGoal()
+        val now = GoalLog(
+            epochDay = if (latest == null) 0 else todayEpochDay(),
+            workoutsPerWeek = profileDao.getAvailability().windowsByDay().size,
+            mealsPerDay = dietDao.getSlots().size,
+            waterMl = Water.goalMl(profile.weightKg)
+        )
+        if (latest == null || latest.copy(epochDay = now.epochDay) != now) profileDao.upsertGoal(now)
     }
 
     // ---- Progresso (gráficos do perfil) ----
 
     val allSets = workoutDao.observeAllSets()
-    fun volumePerDay(from: Long) = workoutDao.observeVolumePerDay(from)
-    fun finishedWorkoutDays(from: Long) = workoutDao.observeFinishedDays(from)
-    fun mealsDonePerDay(from: Long) = dietDao.observeChecksPerDay(from)
 
     /**
      * Troca os dados atuais pelos do backup em [source], com o banco aberto (sem reiniciar o app).
@@ -136,10 +154,6 @@ class ZenRepository(
         ensureSeed(seedFoods = true)
     }
 
-    private companion object {
-        const val HISTORY_DAYS = 400L
-    }
-
     // ---- Perfil, peso e disponibilidade ----
 
     suspend fun saveProfile(profile: UserProfile, availability: List<Availability>? = null) {
@@ -159,6 +173,7 @@ class ZenRepository(
                 profileDao.insertWeight(WeightEntry(epochDay = todayEpochDay(), weightKg = profile.weightKg))
             }
             if (availability != null) profileDao.upsertAvailability(availability)
+            recordGoals()
         }
     }
 
@@ -169,13 +184,17 @@ class ZenRepository(
         }
     }
 
-    suspend fun saveAvailability(availability: List<Availability>) = profileDao.upsertAvailability(availability)
+    suspend fun saveAvailability(availability: List<Availability>) = db.withTransaction {
+        profileDao.upsertAvailability(availability)
+        recordGoals()
+    }
 
     suspend fun addWeight(weightKg: Double) {
         db.withTransaction {
             val current = profileDao.getProfile() ?: return@withTransaction
             profileDao.upsertProfile(current.copy(weightKg = weightKg))
             profileDao.insertWeight(WeightEntry(epochDay = todayEpochDay(), weightKg = weightKg))
+            recordGoals()
         }
     }
 
@@ -190,26 +209,27 @@ class ZenRepository(
     }
 
     suspend fun suggestTarget(profile: UserProfile, availability: List<Availability>): NutritionTarget =
-        engine.nutritionTarget(profile, availability.count { it.available })
+        engine.nutritionTarget(profile, NutritionCalculator.weeklyMinutes(availability))
 
     // ---- Reponderação automática ----
     // Quando o corpo, os dias de treino ou a meta mudam, o app recalcula a meta (se o usuário ainda usa a
     // sugerida) e monta novas sugestões de treino e dieta para revisão. O peso só recalcula a meta: com ficha
     // e dieta ativas, nenhuma sugestão nova aparece pedindo confirmação.
 
-    private suspend fun availableDays() = profileDao.getAvailability().filter { it.available }.map { it.dayOfWeek }.toSet()
-
     private suspend fun <T> reweigh(refreshWorkout: Boolean = true, refreshDiet: Boolean = true, change: suspend () -> T): T {
         val oldProfile = profileDao.getProfile()
-        val oldDays = availableDays()
-        val oldTarget = oldProfile?.let { engine.nutritionTarget(it, oldDays.size) }
+        val oldAvailability = profileDao.getAvailability()
+        val oldTarget = oldProfile?.let { suggestTarget(it, oldAvailability) }
         val result = change()
         val profile = profileDao.getProfile() ?: return result
-        val days = availableDays()
-        val target = engine.nutritionTarget(profile, days.size)
-        val usesSuggested = oldTarget != null && profile.targetKcal == oldTarget.kcal && profile.targetProtein == oldTarget.protein
+        val availability = profileDao.getAvailability()
+        val target = suggestTarget(profile, availability)
+        val kcal = profile.targetKcal
+        val protein = profile.targetProtein
+        val usesSuggested = oldProfile != null && kcal != null && protein != null &&
+            NutritionCalculator.isSuggested(oldProfile, oldAvailability, kcal, protein)
         if (usesSuggested && target != oldTarget) acceptTarget(target)
-        if (refreshWorkout && days.isNotEmpty()) generateWorkoutProposal()
+        if (refreshWorkout && availability.any { it.available }) generateWorkoutProposal()
         if (refreshDiet) generateDietProposal()
         return result
     }
@@ -241,6 +261,7 @@ class ZenRepository(
             val newest = profileDao.getWeights().lastOrNull() ?: return@withTransaction
             val profile = profileDao.getProfile() ?: return@withTransaction
             if (profile.weightKg != newest.weightKg) profileDao.upsertProfile(profile.copy(weightKg = newest.weightKg))
+            recordGoals()
         }
     }
 
@@ -376,13 +397,18 @@ class ZenRepository(
         RecipeCatalog.all.forEach { installCatalogRecipe(it) }
     }
 
-    suspend fun deleteAllFoods() = foodDao.deleteAll()
+    /** Apaga os alimentos que nenhuma receita ou cardápio usa: o resto levaria junto receitas e itens da dieta. */
+    suspend fun deleteUnusedFoods() = foodDao.deleteUnused()
 
-    /** Apaga todos os alimentos e volta para a lista sugerida; a dieta é remontada com ela. */
+    /**
+     * Volta à lista sugerida e monta uma nova sugestão de dieta. Receitas, seus ingredientes e o que está
+     * na dieta ficam como estão; os demais alimentos saem.
+     */
     suspend fun resetFoodsToSuggestion() {
         db.withTransaction {
-            foodDao.deleteAll()
-            foodDao.insertAll(FoodExamples.all())
+            foodDao.deleteUnused()
+            val kept = foodDao.getFoods().map { it.name }.toSet()
+            foodDao.insertAll(FoodExamples.all().filter { it.name !in kept })
         }
         generateDietProposal()
     }
@@ -435,18 +461,56 @@ class ZenRepository(
 
     suspend fun setWorkoutSets(id: Long, sets: Int) = workoutDao.updateSets(id, sets.coerceIn(1, 10))
 
-    suspend fun replaceExercise(itemId: Long, exerciseId: Long) = workoutDao.updateExercise(itemId, exerciseId)
+    /** Passa a faixa de repetições do item para a seguinte ([delta] > 0) ou a anterior. */
+    suspend fun stepWorkoutReps(itemId: Long, delta: Int) {
+        db.withTransaction {
+            val item = workoutDao.item(itemId) ?: return@withTransaction
+            val exercise = workoutDao.exercise(item.exerciseId) ?: return@withTransaction
+            workoutDao.updateItem(item.copy(reps = RepLadder.step(exercise.kind, item.reps, delta)))
+        }
+    }
+
+    /** Sobe ([delta] < 0) ou desce o exercício uma posição no dia. */
+    suspend fun moveWorkoutItem(itemId: Long, delta: Int) {
+        db.withTransaction {
+            val item = workoutDao.item(itemId) ?: return@withTransaction
+            val order = workoutDao.itemsOf(item.dayId).toMutableList()
+            val from = order.indexOfFirst { it.id == itemId }
+            val to = from + delta
+            if (from < 0 || to !in order.indices) return@withTransaction
+            order.add(to, order.removeAt(from))
+            // Renumera o dia todo: exercícios removidos deixam buracos nas posições.
+            order.forEachIndexed { i, it -> if (it.position != i) workoutDao.updateItem(it.copy(position = i)) }
+        }
+    }
+
+    /** Troca o exercício de um item; se o tipo muda (ex.: abdominal por prancha), as repetições acompanham. */
+    suspend fun replaceExercise(itemId: Long, exerciseId: Long) {
+        db.withTransaction {
+            val item = workoutDao.item(itemId) ?: return@withTransaction
+            val from = workoutDao.exercise(item.exerciseId) ?: return@withTransaction
+            val to = workoutDao.exercise(exerciseId) ?: return@withTransaction
+            val planned = WorkoutPlanner.replacementItem(from, to, item.sets, item.reps, currentGoal())
+            workoutDao.updateItem(item.copy(exerciseId = to.id, sets = planned.sets, reps = planned.reps))
+        }
+    }
+
+    private suspend fun currentGoal() = profileDao.getProfile()?.goal ?: Goal.MAINTAIN
 
     suspend fun addWorkoutItem(dayId: Long, exerciseId: Long) {
         db.withTransaction {
+            val exercise = workoutDao.exercise(exerciseId) ?: return@withTransaction
+            val planned = WorkoutPlanner.defaultItem(exercise, currentGoal())
             val position = workoutDao.lastPosition(dayId) + 1
-            workoutDao.insertItem(WorkoutItem(dayId = dayId, exerciseId = exerciseId, sets = 3, reps = "10-12", position = position))
+            workoutDao.insertItem(WorkoutItem(dayId = dayId, exerciseId = exerciseId, sets = planned.sets, reps = planned.reps, position = position))
         }
     }
 
     /** Cadastra um exercício próprio do usuário e devolve o id. */
     suspend fun addExercise(name: String, group: MuscleGroup): Long =
-        workoutDao.insertExercise(Exercise(name = name.trim(), group = group))
+        workoutDao.insertExercise(
+            Exercise(name = name.trim(), group = group, kind = if (group == MuscleGroup.CARDIO) ExerciseKind.CARDIO else ExerciseKind.ISOLATION)
+        )
 
     /** Renomeia um exercício próprio. Devolve false se o nome estiver vazio ou já existir. */
     suspend fun renameExercise(id: Long, name: String): Boolean = db.withTransaction {
@@ -481,7 +545,7 @@ class ZenRepository(
             val fat = profile.targetFat ?: NutritionCalculator.fromKcalAndProtein(kcal, protein).fat
             return NutritionTarget(kcal, protein, carbs, fat)
         }
-        return engine.nutritionTarget(profile, profileDao.getAvailability().count { it.available })
+        return suggestTarget(profile, profileDao.getAvailability())
     }
 
     /**
@@ -600,6 +664,7 @@ class ZenRepository(
             val rebuilt = MealSchedule.build(count, dietDao.getSlots())
             dietDao.clearSlots()
             dietDao.insertSlots(rebuilt)
+            recordGoals()
         }
     }
 
@@ -618,7 +683,6 @@ class ZenRepository(
     suspend fun updateSetDetails(epochDay: Long, exerciseId: Long, setIndex: Int, rir: Int?, note: String?) =
         workoutDao.updateSetDetails(epochDay, exerciseId, setIndex, rir, note?.trim()?.takeIf { it.isNotEmpty() })
 
-    suspend fun lastSets(exerciseId: Long, beforeDay: Long) = workoutDao.lastSets(exerciseId, beforeDay)
     suspend fun recentSets(exerciseId: Long, beforeDay: Long, sessions: Int) = workoutDao.recentSets(exerciseId, beforeDay, sessions)
     suspend fun bestWeight(exerciseId: Long, beforeDay: Long) = workoutDao.bestWeight(exerciseId, beforeDay)
 

@@ -1,5 +1,6 @@
 package com.zenkaigym.ui.screens
 
+import com.zenkaigym.domain.decimal
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -166,7 +167,7 @@ fun HistoryDetail(exercise: Exercise, viewModel: ZenViewModel, onBack: () -> Uni
     }
 }
 
-private fun kgLabel(kg: Double): String = if (kg % 1.0 == 0.0) kg.toLong().toString() else kg.toString()
+private fun kgLabel(kg: Double): String = decimal(kg, 2, trim = true)
 
 /** Uma casa decimal basta para o 1RM estimado. */
 private fun roundKg(kg: Double): Double = Math.round(kg * 10) / 10.0

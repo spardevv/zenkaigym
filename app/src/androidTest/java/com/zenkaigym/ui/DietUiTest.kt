@@ -1,14 +1,17 @@
 package com.zenkaigym.ui
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.zenkaigym.ui.screens.DietScreen
 import com.zenkaigym.ui.theme.ZenkaigymTheme
@@ -57,6 +60,51 @@ class DietUiTest {
         start()
         rule.onNodeWithText("Alimentos").performClick()
         rule.onNodeWithText("+ NOVO ALIMENTO").assertIsDisplayed()
+    }
+
+    private fun openFoods() {
+        start()
+        rule.onNodeWithText("Alimentos").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("+ NOVO ALIMENTO").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun buscaFiltraOsAlimentos() {
+        openFoods()
+        rule.onNode(hasSetTextAction()).performTextReplacement("feijao")
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Feijão", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.onAllNodesWithText("Arroz", substring = true).assertCountEquals(0)
+        rule.onNode(hasSetTextAction()).performTextReplacement("zzz")
+        rule.onNodeWithText("Nada encontrado para “zzz”.").assertIsDisplayed()
+    }
+
+    @Test fun acoesQueApagamAlimentosFicamNoMenu() {
+        openFoods()
+        rule.onAllNodesWithText("REFAZER SUGESTÃO").assertCountEquals(0)
+        rule.onNodeWithContentDescription("Mais opções dos alimentos").performClick()
+        rule.onNodeWithText("Remover sem uso").assertIsDisplayed()
+        rule.onNodeWithText("Refazer sugestão").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("REFAZER SUGESTÃO?").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun metaForaDoLimiteAvisa() {
+        start()
+        rule.onNodeWithText("Meta").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("AJUSTAR").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("AJUSTAR").performClick()
+        rule.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement("99")
+        rule.onNodeWithText("SALVAR MINHA META").performClick()
+        rule.onNodeWithText("Use de 800 a 6000 kcal e de 20 a 500 g de proteína.").assertExists()
+    }
+
+    @Test fun metaAbaixoDoMinimoMostraOAviso() {
+        start()
+        val aviso = "Abaixo de 1500 kcal por dia, só com acompanhamento de nutricionista."
+        rule.onNodeWithText("Meta").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("AJUSTAR").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText(aviso).assertDoesNotExist()
+        rule.onNodeWithText("AJUSTAR").performClick()
+        rule.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement("1300")
+        rule.onNodeWithText(aviso).assertExists()
     }
 
     /** Estado ("Aberto"/"Fechado") de cada cabeçalho de refeição, na ordem da tela. */

@@ -1,12 +1,18 @@
 package com.zenkaigym.data
 
+import com.zenkaigym.domain.RepLadder
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.zenkaigym.data.entity.Availability
+import com.zenkaigym.data.entity.ExerciseKind
 import com.zenkaigym.data.entity.Food
 import com.zenkaigym.data.entity.FoodCategory
 import com.zenkaigym.data.entity.Goal
+import com.zenkaigym.data.entity.GoalLog
+import com.zenkaigym.data.entity.MealCheck
+import com.zenkaigym.data.entity.MealType
+import com.zenkaigym.data.entity.MuscleGroup
 import com.zenkaigym.data.entity.Sex
 import com.zenkaigym.data.entity.UserProfile
 import com.zenkaigym.data.repo.ZenRepository
@@ -14,8 +20,10 @@ import com.zenkaigym.domain.NutritionTarget
 import com.zenkaigym.domain.RuleBasedEngine
 import com.zenkaigym.domain.TimeOfDay
 import com.zenkaigym.domain.TimeWindow
+import com.zenkaigym.domain.Water
 import com.zenkaigym.domain.availabilityOf
 import com.zenkaigym.domain.windowsByDay
+import com.zenkaigym.util.todayEpochDay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -49,6 +57,114 @@ class ZenRepositoryTest {
     private fun saveBasics() = runBlocking {
         repo.saveProfile(profile, threeDays)
         repo.addFoodExamples()
+    }
+
+    // ---- Metas por data ----
+
+    /** Os primeiros [n] dias da semana com horário marcado (é o que conta como treino planejado). */
+    private fun firstDays(n: Int) = (1..7).map { Availability(it, it <= n, "18:00", "19:00") }
+
+    @Test
+    fun metas_aPrimeiraValeDesdeSempre_eAMudancaValeAPartirDeHoje() = runBlocking {
+        repo.saveProfile(profile, firstDays(3))
+        val first = GoalLog(0, workoutsPerWeek = 3, mealsPerDay = 4, waterMl = Water.goalMl(82.5))
+        assertEquals(listOf(first), repo.goals.first())
+
+        repo.updateAvailability(firstDays(5))
+        repo.setMealCount(5)
+        repo.registerWeight(90.0)
+        val now = GoalLog(todayEpochDay(), workoutsPerWeek = 5, mealsPerDay = 5, waterMl = Water.goalMl(90.0))
+        assertEquals(listOf(first, now), repo.goals.first())
+    }
+
+    @Test
+    fun metas_semMudanca_naoCriamRegistro() = runBlocking {
+        repo.saveProfile(profile, firstDays(3))
+        repo.saveProfile(profile.copy(age = 31), firstDays(3))
+        repo.ensureSeed()
+        assertEquals(1, repo.goals.first().size)
+    }
+
+    @Test
+    fun refeicoesAntigas_naoSaoApagadas() = runBlocking {
+        val old = MealCheck(MealType.LUNCH, todayEpochDay() - 900)
+        db.dietDao().upsertCheck(old)
+        repo.ensureSeed()
+        assertEquals(listOf(old), db.dietDao().allChecks())
+    }
+
+    @Test
+    fun metaSugeridaPelaVersaoAnterior_continuaAcompanhandoOPeso() = runBlocking {
+        repo.saveProfile(profile, firstDays(3))
+        repo.acceptTarget(NutritionTarget(2780, 132, 390, 77)) // sugestão da v1.6.3 para este perfil
+        repo.registerWeight(90.0)
+        val saved = repo.profile.first()!!
+        val suggested = repo.suggestTarget(saved, repo.availability.first())
+        assertEquals(suggested.kcal, saved.targetKcal)
+        assertEquals(suggested.protein, saved.targetProtein)
+    }
+
+    @Test
+    fun metaEscolhidaAMao_naoMudaComOPeso() = runBlocking {
+        repo.saveProfile(profile, firstDays(3))
+        repo.acceptTarget(NutritionTarget(2500, 150, 330, 69))
+        repo.registerWeight(90.0)
+        assertEquals(2500, repo.profile.first()!!.targetKcal)
+    }
+
+    @Test
+    fun exercicioNaFicha_usaSeriesDoTipoDele() = runBlocking {
+        saveBasics()
+        repo.generateWorkoutProposal()
+        val day = repo.proposedWorkout.first()!!.days.first()
+        val used = day.items.map { it.exercise.id }.toSet()
+        val all = db.workoutDao().exercises()
+        val run = all.first { it.kind == ExerciseKind.CARDIO }
+        repo.addWorkoutItem(day.day.id, run.id)
+        suspend fun items() = repo.proposedWorkout.first()!!.days.first { it.day.id == day.day.id }.items.sortedBy { it.item.position }
+        assertEquals("10min", items().last().item.reps)
+        assertEquals(1, items().last().item.sets)
+
+        val plank = all.first { it.kind == ExerciseKind.HOLD && it.id !in used }
+        repo.replaceExercise(items().first().item.id, plank.id)
+        assertEquals(plank.id, items().first().exercise.id)
+        assertEquals("30-45s", items().first().item.reps)
+    }
+
+    @Test
+    fun repeticoesDoItem_mudamDeFaixa() = runBlocking {
+        saveBasics()
+        repo.generateWorkoutProposal()
+        val entry = repo.proposedWorkout.first()!!.days.first().items.first { it.exercise.kind == ExerciseKind.COMPOUND }
+        repo.stepWorkoutReps(entry.item.id, +1)
+        val after = repo.proposedWorkout.first()!!.days.first().items.first { it.item.id == entry.item.id }.item
+        assertEquals(RepLadder.step(ExerciseKind.COMPOUND, entry.item.reps, +1), after.reps)
+        assertEquals(entry.item.sets, after.sets)
+    }
+
+    @Test
+    fun exercicioSobeEDesceNoDia() = runBlocking {
+        saveBasics()
+        repo.generateWorkoutProposal()
+        suspend fun order() = repo.proposedWorkout.first()!!.days.first().items.sortedBy { it.item.position }.map { it.item.id }
+        val before = order()
+        // Um buraco nas posições (item removido) não atrapalha.
+        repo.removeWorkoutItem(before[1])
+        val ids = order()
+        repo.moveWorkoutItem(ids[1], -1)
+        assertEquals(listOf(ids[1], ids[0]) + ids.drop(2), order())
+        repo.moveWorkoutItem(ids[1], +1)
+        assertEquals(ids, order())
+        // Nas pontas, nada muda.
+        repo.moveWorkoutItem(ids.first(), -1)
+        repo.moveWorkoutItem(ids.last(), +1)
+        assertEquals(ids, order())
+    }
+
+    @Test
+    fun exercicioProprioDeCardio_eMedidoEmMinutos() = runBlocking {
+        val id = repo.addExercise("Corrida na praia", MuscleGroup.CARDIO)
+        assertEquals(ExerciseKind.CARDIO, db.workoutDao().exercises().first { it.id == id }.kind)
     }
 
     // ---- Perfil e peso ----

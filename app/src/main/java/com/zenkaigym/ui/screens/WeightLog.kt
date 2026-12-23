@@ -1,5 +1,7 @@
 package com.zenkaigym.ui.screens
 
+import com.zenkaigym.domain.ProfileValidator
+import com.zenkaigym.domain.decimal
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -34,7 +36,6 @@ import com.zenkaigym.ui.theme.Aka
 import com.zenkaigym.ui.theme.Daidai
 import com.zenkaigym.ui.theme.Zen
 import com.zenkaigym.util.formatEpochDay
-import com.zenkaigym.util.toDecimalOrNull
 
 /** Registro do peso (aba Peso da Evolução): campo novo, últimos registros e janelas de editar e remover. */
 @Composable
@@ -45,21 +46,24 @@ fun WeightLogCard(
     onRemove: (Long) -> Unit
 ) {
     var input by remember { mutableStateOf("") }
+    var invalid by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<WeightEntry?>(null) }
     var removing by remember { mutableStateOf<WeightEntry?>(null) }
     ZenCard(accent = Daidai, entranceIndex = 2) {
         SectionTitle(tr("Registros de peso"), accent = Daidai)
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ZenField(tr("Novo peso (kg)"), input, { input = it }, Modifier.weight(1f), KeyboardType.Decimal)
+            ZenField(tr("Novo peso (kg)"), input, { input = it; invalid = false }, Modifier.weight(1f), KeyboardType.Decimal)
             ZenButton(tr("Registrar"), {
-                val kg = input.toDecimalOrNull()
-                if (kg != null && kg in 30.0..300.0) {
+                val kg = ProfileValidator.weight(input)
+                invalid = kg == null
+                if (kg != null) {
                     onRegister(kg)
                     input = ""
                 }
             }, accent = Daidai)
         }
+        if (invalid) WeightError()
         if (weights.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
             weights.takeLast(8).asReversed().forEach { entry ->
@@ -68,7 +72,7 @@ fun WeightLogCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(formatEpochDay(entry.epochDay), Modifier.weight(1f), color = Zen.p.muted)
-                    Text("%.1f kg".format(entry.weightKg), style = MaterialTheme.typography.bodyLarge)
+                    Text(decimal(entry.weightKg) + " kg", style = MaterialTheme.typography.bodyLarge)
                     ZenIcon(ZenIcons.Edit, Modifier.padding(start = 8.dp), size = 16.dp, color = Zen.p.muted)
                 }
             }
@@ -76,14 +80,13 @@ fun WeightLogCard(
     }
 
     editing?.let { entry ->
-        var text by remember(entry.id) { mutableStateOf("%.1f".format(entry.weightKg)) }
-        val kg = text.toDecimalOrNull()
-        val valid = kg != null && kg in 30.0..300.0
+        var text by remember(entry.id) { mutableStateOf(decimal(entry.weightKg)) }
+        val kg = ProfileValidator.weight(text)
         ZenDialog(
             tr("Editar peso"), { editing = null }, accent = Daidai,
             footer = {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ZenButton(tr("Salvar"), { editing = null; onEdit(entry.id, kg!!) }, Modifier.weight(1f), accent = Daidai, enabled = valid, fill = true)
+                    ZenButton(tr("Salvar"), { editing = null; onEdit(entry.id, kg!!) }, Modifier.weight(1f), accent = Daidai, enabled = kg != null, fill = true)
                     if (weights.size > 1) {
                         ZenButton(tr("Remover"), { removing = entry }, Modifier.weight(1f), accent = Aka, fill = true)
                     }
@@ -93,14 +96,21 @@ fun WeightLogCard(
             Text(formatEpochDay(entry.epochDay), color = Zen.p.muted)
             Spacer(Modifier.height(8.dp))
             ZenField(tr("Peso (kg)"), text, { text = it }, keyboardType = KeyboardType.Decimal)
+            if (kg == null) WeightError()
         }
     }
 
     removing?.let { entry ->
         ConfirmDialog(
-            tr("Remover peso?"), tr("O registro de {0} kg será apagado.", "%.1f".format(entry.weightKg)), tr("Remover"),
+            tr("Remover peso?"), tr("O registro de {0} kg será apagado.", decimal(entry.weightKg)), tr("Remover"),
             onConfirm = { removing = null; editing = null; onRemove(entry.id) },
             onDismiss = { removing = null }
         )
     }
+}
+
+@Composable
+private fun WeightError() {
+    Spacer(Modifier.height(6.dp))
+    Text(tr("Peso inválido (30–300 kg)."), color = Aka, style = MaterialTheme.typography.labelLarge)
 }

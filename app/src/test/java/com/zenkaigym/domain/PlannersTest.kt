@@ -1,12 +1,15 @@
 package com.zenkaigym.domain
 
 import com.zenkaigym.data.ExerciseCatalog
+import com.zenkaigym.data.entity.Availability
 import com.zenkaigym.data.entity.Exercise
 import com.zenkaigym.data.entity.Food
 import com.zenkaigym.data.entity.FoodCategory
 import com.zenkaigym.data.entity.Goal
 import com.zenkaigym.data.entity.Sex
+import com.zenkaigym.data.entity.UserProfile
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
@@ -24,14 +27,59 @@ class PlannersTest {
 
     @Test
     fun target_maintainThreeDays() {
-        val t = NutritionCalculator.suggest(Sex.MALE, 80.0, 180, 30, Goal.MAINTAIN, trainingDays = 3)
+        val t = NutritionCalculator.suggest(Sex.MALE, 80.0, 180, 30, Goal.MAINTAIN, weeklyMinutes = 210)
         assertEquals(2760, t.kcal) // 1780 * 1.55 = 2759
         assertEquals(128, t.protein) // 1.6 g/kg
     }
 
     @Test
+    fun target_nuncaSugereMenosQueOMinimo() {
+        assertEquals(1200, NutritionCalculator.suggest(Sex.FEMALE, 48.0, 150, 60, Goal.LOSE, 60).kcal)
+        assertEquals(1500, NutritionCalculator.suggest(Sex.MALE, 50.0, 155, 70, Goal.LOSE, 0).kcal)
+    }
+
+    @Test
+    fun target_proteinaCresceMaisDevagarAcimaDoImc30() {
+        // 1,75 m: IMC 30 = 91,875 kg; dali em diante só 25% do peso a mais conta. 91,875 + 0,25 × 38,125 = 101,4 kg.
+        assertEquals(203, NutritionCalculator.suggest(Sex.MALE, 130.0, 175, 30, Goal.LOSE, 180).protein)
+        assertEquals(180, NutritionCalculator.suggest(Sex.MALE, 90.0, 175, 30, Goal.LOSE, 180).protein)
+    }
+
+    @Test
+    fun atividade_cresceComOsMinutosDaSemana_semSaltos() {
+        assertEquals(1.2, NutritionCalculator.activityFactor(0), 0.001)
+        assertEquals(1.375, NutritionCalculator.activityFactor(90), 0.001)
+        assertEquals(1.55, NutritionCalculator.activityFactor(210), 0.001)
+        assertEquals(1.725, NutritionCalculator.activityFactor(420), 0.001)
+        assertEquals(1.725, NutritionCalculator.activityFactor(900), 0.001)
+        // Um dia de 60 min a mais nunca muda a meta em mais de ~8%.
+        for (m in 0..420 step 60) assertTrue(NutritionCalculator.activityFactor(m + 60) / NutritionCalculator.activityFactor(m) < 1.1)
+    }
+
+    @Test
+    fun minutosDaSemana_somamAsJanelas_comPadraoETetoPorDia() {
+        val week = listOf(
+            Availability(1, true, "18:00", "18:45"),
+            Availability(2, true), // sem horário: duração padrão (60)
+            Availability(3, true, "14:00", "20:00"), // janela enorme conta no máximo 120
+            Availability(4, false, "18:00", "19:00")
+        )
+        assertEquals(45 + 60 + 120, NutritionCalculator.weeklyMinutes(week))
+    }
+
+    @Test
+    fun metaSugerida_reconheceAAtualEAdaVersaoAnterior_masNaoAEscolhidaAMao() {
+        val profile = UserProfile(heightCm = 175, weightKg = 78.0, age = 30, sex = Sex.MALE, goal = Goal.MAINTAIN)
+        val week = listOf(1, 3, 5).map { Availability(it, true, "18:00", "19:00") }
+        val now = NutritionCalculator.suggest(Sex.MALE, 78.0, 175, 30, Goal.MAINTAIN, 180)
+        assertTrue(NutritionCalculator.isSuggested(profile, week, now.kcal, now.protein))
+        assertTrue(NutritionCalculator.isSuggested(profile, week, 2680, 125)) // o que a v1.6.3 sugeria
+        assertFalse(NutritionCalculator.isSuggested(profile, week, 2500, 140))
+    }
+
+    @Test
     fun target_goalsOrderCalories() {
-        fun kcal(goal: Goal) = NutritionCalculator.suggest(Sex.FEMALE, 65.0, 165, 28, goal, 4).kcal
+        fun kcal(goal: Goal) = NutritionCalculator.suggest(Sex.FEMALE, 65.0, 165, 28, goal, 240).kcal
         assertTrue(kcal(Goal.LOSE) < kcal(Goal.MAINTAIN))
         assertTrue(kcal(Goal.MAINTAIN) < kcal(Goal.GAIN))
     }

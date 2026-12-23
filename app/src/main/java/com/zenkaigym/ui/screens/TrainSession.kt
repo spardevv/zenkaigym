@@ -31,26 +31,16 @@ import com.zenkaigym.ui.components.PickRow
 import com.zenkaigym.ui.components.currentWindowLayout
 import com.zenkaigym.ui.components.ZenDialog
 import com.zenkaigym.ui.components.drawSparkle
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -93,7 +83,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -103,12 +92,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.outlined.DarkMode
-import androidx.compose.material3.Icon
 import com.zenkaigym.data.entity.ExerciseKind
-import com.zenkaigym.data.entity.MuscleGroup
+import com.zenkaigym.data.entity.Goal
 import com.zenkaigym.data.entity.SetLog
 import com.zenkaigym.data.entity.WorkoutDayFull
 import com.zenkaigym.data.entity.WorkoutItemFull
@@ -131,17 +116,11 @@ import com.zenkaigym.ui.components.ScrollHints
 import com.zenkaigym.ui.components.pressScale
 import com.zenkaigym.ui.theme.Aka
 import com.zenkaigym.ui.theme.Ao
-import com.zenkaigym.ui.theme.Daidai
 import com.zenkaigym.ui.theme.Ki
 import com.zenkaigym.ui.theme.Midori
-import com.zenkaigym.ui.theme.Sakura
 import com.zenkaigym.ui.theme.Sumi
 import com.zenkaigym.ui.theme.Zen
-import android.content.Context
 import android.os.Build
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
@@ -200,8 +179,9 @@ fun TrainSessionScreen(day: WorkoutDayFull, viewModel: ZenViewModel, onClose: ()
     val done by viewModel.workoutDone.collectAsStateWithLifecycle()
     val swaps by viewModel.swapsToday.collectAsStateWithLifecycle()
     val exercises by viewModel.exercises.collectAsStateWithLifecycle()
+    val goal = viewModel.profile.collectAsStateWithLifecycle().value?.goal ?: Goal.MAINTAIN
     // Trocas feitas só para hoje entram por cima da ficha (que continua igual).
-    val items = remember(day, swaps, exercises) { WorkoutSwaps.apply(day, swaps, exercises).items.sortedBy { it.item.position } }
+    val items = remember(day, swaps, exercises, goal) { WorkoutSwaps.apply(day, swaps, exercises, goal).items.sortedBy { it.item.position } }
     val originals = remember(day) { day.items.associate { it.item.id to it.exercise } }
     // Rascunho por (exercício, série): começa com os mesmos kg e reps do treino anterior e é editável.
     val drafts = rememberSaveable(day, saver = DraftsSaver) { mutableStateMapOf<Pair<Long, Int>, SetDraftState>() }
@@ -209,16 +189,15 @@ fun TrainSessionScreen(day: WorkoutDayFull, viewModel: ZenViewModel, onClose: ()
     var swapping by remember { mutableStateOf<WorkoutItemFull?>(null) }
     var editing by remember { mutableStateOf<Pair<WorkoutItemFull, Int>?>(null) }
 
-    // Notificação do descanso: pede a permissão uma vez, ao abrir o modo treino pela primeira vez.
+    // Aviso do fim do descanso: a permissão é explicada e pedida uma vez, quando o primeiro descanso começa.
     val context = LocalContext.current
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    LaunchedEffect(Unit) {
+    var offeringNotice by remember { mutableStateOf(false) }
+    fun startRest(seconds: Int) {
+        viewModel.startRest(seconds)
         val missing = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        if (missing && viewModel.shouldAskRestPermission()) {
-            viewModel.markRestPermissionAsked()
-            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
+        if (missing && viewModel.shouldAskRestPermission()) offeringNotice = true
     }
 
     // Recalcula ao trocar um exercício: o novo ganha a carga da última vez em que foi feito.
@@ -316,8 +295,8 @@ fun TrainSessionScreen(day: WorkoutDayFull, viewModel: ZenViewModel, onClose: ()
         val kind = exercise.kind
         when {
             isLast || warmup || kind == ExerciseKind.CARDIO -> Unit
-            kind == ExerciseKind.HOLD -> viewModel.startRest(45)
-            else -> viewModel.startRest(restPreset.takeIf { it > 0 } ?: Progression.restSeconds(reps))
+            kind == ExerciseKind.HOLD -> startRest(45)
+            else -> startRest(restPreset.takeIf { it > 0 } ?: Progression.restSeconds(reps))
         }
         return true
     }
@@ -422,6 +401,22 @@ fun TrainSessionScreen(day: WorkoutDayFull, viewModel: ZenViewModel, onClose: ()
             onSummary = { showConclusion = true },
             modifier = Modifier.onSizeChanged { onFooterHeight(it.height) }
         )
+    }
+
+    if (offeringNotice) {
+        fun answer(allow: Boolean) {
+            offeringNotice = false
+            viewModel.markRestPermissionAsked()
+            if (allow && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        ZenDialog(tr("Avisar o fim do descanso?"), { answer(false) }, accent = Ki, footer = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ZenButton(tr("Ativar avisos"), { answer(true) }, Modifier.weight(1f), accent = Ki, fill = true, small = true)
+                ZenButton(tr("Agora não"), { answer(false) }, Modifier.weight(1f), accent = Zen.p.card, fill = true, small = true)
+            }
+        }) {
+            Text(tr("Com a tela apagada ou em outro app, uma notificação mostra o tempo e avisa a hora da próxima série. O Android vai pedir a permissão."), color = Zen.p.muted)
+        }
     }
 
     if (askingExit) {
@@ -698,7 +693,7 @@ private fun ExercisePanel(
             Column(Modifier.weight(1f)) {
                 Text(tr(entry.exercise.name), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(
-                    if (kind == ExerciseKind.CARDIO) entry.item.reps else tr("{0} séries × {1} · {2}", sets, entry.item.reps, group.label),
+                    if (kind == ExerciseKind.CARDIO) entry.item.reps else itemText(entry) + " · " + group.label,
                     color = Zen.p.muted, style = MaterialTheme.typography.labelLarge
                 )
             }

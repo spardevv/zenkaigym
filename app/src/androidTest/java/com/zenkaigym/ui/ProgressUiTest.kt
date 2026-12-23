@@ -77,6 +77,15 @@ class ProgressUiTest {
         }
     }
 
+    @Test fun pesoInvalidoAvisaEmVezDeSerIgnorado() {
+        start()
+        rule.onAllNodesWithText("Peso").onFirst().performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTextCount("REGISTRAR") > 0 }
+        rule.onNode(hasSetTextAction()).performScrollTo().performTextInput("7")
+        rule.onNodeWithText("REGISTRAR").performScrollTo().performClick()
+        rule.onNodeWithText("Peso inválido (30–300 kg).").assertExists()
+    }
+
     @Test fun historicoAbreDentroDaAbaTreino() {
         start()
         openHistoryDetail()

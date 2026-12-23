@@ -62,10 +62,7 @@ object ShoppingPlanner {
     fun mass(grams: Int): String {
         if (grams < 1000) return "${(ceil(grams / 10.0) * 10).toInt()} g"
         val tenths = ceil(grams / 100.0).toInt()
-        val whole = tenths / 10
-        val frac = tenths % 10
-        val sep = if (I18n.lang == Lang.PT) "," else "."
-        return if (frac == 0) "$whole kg" else "$whole$sep$frac kg"
+        return "${decimal(tenths / 10.0, trim = true)} kg"
     }
 
     /** Texto pronto para compartilhar (WhatsApp, notas, e-mail...). [period] é o intervalo de datas já formatado. */

@@ -9,9 +9,11 @@ object WeekStrip {
     /**
      * Os 7 dias da semana de [today], na ordem de [start].
      * [weekDots] é o `ProgressStats.weekDots` (índice i = início da semana + i); vazio conta como sem treino.
-     * [plannedDays] são os dias com horário planejado; perdido = planejado, antes de hoje e sem treino.
+     * [plannedDays] são os dias com horário planejado; perdido = planejado, antes de hoje e sem treino,
+     * desde que o usuário já usasse o app ([since] = primeiro dia com registro).
      */
-    fun days(start: WeekStart, today: Long, weekDots: List<Boolean>, plannedDays: Set<Int>): List<WeekStripDay> {
+    fun days(start: WeekStart, today: Long, weekDots: List<Boolean>, plannedDays: Set<Int>, since: Long): List<WeekStripDay> {
+        val first = start.weekStartOf(today)
         val todayPosition = start.position(dayOfWeekFromEpochDay(today))
         return start.days.mapIndexed { index, dayOfWeek ->
             val done = weekDots.getOrElse(index) { false }
@@ -19,7 +21,7 @@ object WeekStrip {
                 dayOfWeek = dayOfWeek,
                 done = done,
                 today = index == todayPosition,
-                missed = dayOfWeek in plannedDays && index < todayPosition && !done,
+                missed = dayOfWeek in plannedDays && index < todayPosition && first + index >= since && !done,
             )
         }
     }

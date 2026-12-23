@@ -2,6 +2,7 @@ package com.zenkaigym.domain
 
 import com.zenkaigym.data.entity.Exercise
 import com.zenkaigym.data.entity.Goal
+import com.zenkaigym.data.entity.GoalLog
 import com.zenkaigym.data.entity.MealCheck
 import com.zenkaigym.data.entity.MuscleGroup
 import com.zenkaigym.data.entity.ExerciseKind
@@ -131,6 +132,8 @@ data class ProgressStats(
     val thisWeek: WeekActivity = WeekActivity(),
     /** Primeiro dia (epochDay) da semana atual. */
     val weekFirstDay: Long = 0,
+    /** Primeiro dia (epochDay) com algum registro no app; hoje, se ainda não há nenhum. */
+    val firstDay: Long = 0,
     // Cardio e água no total.
     val cardioMinutes: Int = 0,
     val cardioKcal: Int = 0,
@@ -154,17 +157,23 @@ class ProgressInput(
     val plannedPerWeek: Int,
     val today: Long,
     val weekStart: WeekStart,
-    /** Água bebida por dia e a meta atual (para os dias de meta batida). */
+    /** Água bebida por dia e a meta atual (os dias passados usam [goals]). */
     val water: List<WaterLog> = emptyList(),
     val waterGoalMl: Int = Water.goalMl(null),
     /** Músculos secundários de cada exercício (contam meio ponto nos títulos). */
-    val secondaryOf: Map<Long, List<MuscleGroup>> = emptyMap()
+    val secondaryOf: Map<Long, List<MuscleGroup>> = emptyMap(),
+    /** Metas com a data em que passaram a valer; os dias e semanas passados usam as da época. */
+    val goals: List<GoalLog> = emptyList()
 )
 
 /** Regras puras de nível, sequências, recordes e conquistas (sem banco, para testar). */
 object Progress {
     const val WEEKS = 8
     const val GROUP_DAYS = 30
+
+    /** Sem marcar o treino como concluído, o dia só conta com estas séries de força ou estes minutos de cardio. */
+    const val SESSION_SETS = 5
+    const val SESSION_CARDIO_MINUTES = 15
     const val WEEK_SHIELD_EVERY = 4
     const val MAX_WEEK_SHIELDS = 1
     const val DIET_SHIELD_EVERY = 7
@@ -176,9 +185,15 @@ object Progress {
         val names = input.exercises.associate { it.id to it.name }
         val groupOf = input.exercises.associate { it.id to it.group }
 
-        // Um dia conta como treino se teve séries registradas ou foi marcado como concluído.
-        val sessionDays: Set<Long> = input.sets.map { it.epochDay }.toSet() +
-            input.workoutLogs.filter { it.finished }.map { it.epochDay }
+        val kindOf = input.exercises.associate { it.id to it.kind }
+        fun isCardio(set: SetLog) = kindOf[set.exerciseId] == ExerciseKind.CARDIO || groupOf[set.exerciseId] == MuscleGroup.CARDIO
+
+        // Um dia conta como treino se foi concluído ou se teve treino de verdade: uma série solta não basta.
+        val trainedDays = input.sets.groupBy { it.epochDay }.filterValues { day ->
+            val (cardio, strength) = day.partition(::isCardio)
+            strength.size >= SESSION_SETS || cardio.sumOf { it.reps } >= SESSION_CARDIO_MINUTES
+        }.keys
+        val sessionDays: Set<Long> = trainedDays + input.workoutLogs.filter { it.finished }.map { it.epochDay }
         val totalVolume = input.sets.sumOf { it.weightKg * it.reps }
 
         val records = personalRecords(input.sets, names)
@@ -191,15 +206,19 @@ object Progress {
         val volumeByDay = input.sets.groupBy { it.epochDay }.mapValues { (_, list) -> list.sumOf { it.weightKg * it.reps } }
         val volumePerWeek = Stats.weekly(volumeByDay, today, WEEKS, start)
 
+        // Dias e semanas passados são medidos pelas metas da época, não pelas de hoje.
+        val goals = GoalHistory(input.goals, GoalLog(today, input.plannedPerWeek, input.mealsPerDay, input.waterGoalMl), today)
+        fun plannedIn(weekFirst: Long) = goals.inWeek(weekFirst) { it.workoutsPerWeek }
+
         // Metas semanais: semanas seguidas cumprindo todos os treinos planejados.
         val perWeekCounts = sessionDays.groupingBy { start.weekStartOf(it) }.eachCount()
         val planned = input.plannedPerWeek
         val firstWeek = sessionDays.minOrNull()?.let { start.weekStartOf(it) } ?: currentWeek
         val weeks = generateSequence(firstWeek) { it + 7 }.takeWhile { it <= currentWeek }.toList()
-        val weekMet = weeks.map { planned > 0 && (perWeekCounts[it] ?: 0) >= planned }
+        val weekMet = weeks.map { week -> plannedIn(week).let { it > 0 && (perWeekCounts[week] ?: 0) >= it } }
         val perfectWeeks = weekMet.count { it }
         // Sequência de semanas na meta, com escudo a cada 4 semanas cumpridas (a semana em andamento só soma se já cumpriu).
-        val weekRun = if (planned > 0) Shields.streak(weekMet, WEEK_SHIELD_EVERY, MAX_WEEK_SHIELDS) else StreakResult(0, 0, 0, 0)
+        val weekRun = Shields.streak(weekMet, WEEK_SHIELD_EVERY, MAX_WEEK_SHIELDS)
 
         // Músculos mais treinados (séries nos últimos 30 dias; cardio fica de fora).
         val groups = input.sets
@@ -213,9 +232,8 @@ object Progress {
         // Dieta.
         val donePerDay = input.checks.filter { !it.skipped }.groupingBy { it.epochDay }.eachCount()
         val mealsDone = donePerDay.values.sum()
-        fun fraction(day: Long) =
-            if (input.mealsPerDay <= 0) 0f else ((donePerDay[day] ?: 0).toFloat() / input.mealsPerDay).coerceIn(0f, 1f)
-        val diet = Stats.diet(donePerDay, input.mealsPerDay, today)
+        val diet = Stats.diet(donePerDay, { goals.on(it).mealsPerDay }, today)
+        fun fraction(day: Long) = Stats.mealFraction(donePerDay[day] ?: 0, goals.on(day).mealsPerDay)
         val dietWeekly = List(WEEKS) { i ->
             val weekFirst = currentWeek - (WEEKS - 1 - i) * 7L
             val last = minOf(weekFirst + 6, today)
@@ -225,13 +243,12 @@ object Progress {
         val weekDiet = dietWeekly.last()
         // Dias com todas as refeições, com escudo a cada 7 dias cumpridos (hoje só soma se já completou).
         val firstDietDay = donePerDay.keys.minOrNull()
-        val dietRun = if (firstDietDay == null || input.mealsPerDay <= 0) StreakResult(0, 0, 0, 0)
+        val dietRun = if (firstDietDay == null) StreakResult(0, 0, 0, 0)
         else Shields.streak((firstDietDay..today).map { fraction(it) >= 1f }, DIET_SHIELD_EVERY, MAX_DIET_SHIELDS)
 
         // Cardio (minutos ficam em reps) e água.
-        val kindOf = input.exercises.associate { it.id to it.kind }
-        val cardioSets = input.sets.filter { kindOf[it.exerciseId] == ExerciseKind.CARDIO || groupOf[it.exerciseId] == MuscleGroup.CARDIO }
-        val waterGoalDays = input.water.filter { it.ml >= input.waterGoalMl }.map { it.epochDay }.toSet()
+        val cardioSets = input.sets.filter(::isCardio)
+        val waterGoalDays = input.water.filter { it.ml >= goals.on(it.epochDay).waterMl }.map { it.epochDay }.toSet()
         val fullDietDays = donePerDay.keys.filter { fraction(it) >= 1f }.toSet()
 
         // Desafios: cada semana desde a primeira atividade tem os seus; os cumpridos valem XP uma vez.
@@ -253,11 +270,11 @@ object Progress {
             )
         }
         val firstActivity = listOfNotNull(
-            sessionDays.minOrNull(), firstDietDay, input.weights.minOfOrNull { it.epochDay }, input.water.minOfOrNull { it.epochDay }
+            input.sets.minOfOrNull { it.epochDay }, sessionDays.minOrNull(), firstDietDay, input.weights.minOfOrNull { it.epochDay }, input.water.minOfOrNull { it.epochDay }
         ).minOrNull()?.coerceAtMost(today) ?: today
         val activityWeeks = generateSequence(start.weekStartOf(firstActivity)) { it + 7 }.takeWhile { it <= currentWeek }.toList()
-        val mealsPerDay = input.mealsPerDay
-        val challengesByWeek = activityWeeks.associateWith { Challenges.forWeek(it, planned, mealsPerDay, activity(it)) }
+        fun challengesOf(week: Long) = Challenges.forWeek(week, plannedIn(week), goals.inWeek(week) { it.mealsPerDay }, activity(week))
+        val challengesByWeek = activityWeeks.associateWith(::challengesOf)
         val challengesCompleted = challengesByWeek.values.sumOf { list -> list.count { it.completed } }
         val thisWeek = activity(currentWeek)
 
@@ -295,10 +312,11 @@ object Progress {
             weekShields = weekRun.shields,
             dietShields = dietRun.shields,
             shieldsUsed = weekRun.shieldsUsed + dietRun.shieldsUsed,
-            challenges = challengesByWeek[currentWeek] ?: Challenges.forWeek(currentWeek, planned, mealsPerDay, thisWeek),
+            challenges = challengesByWeek[currentWeek] ?: challengesOf(currentWeek),
             challengesCompleted = challengesCompleted,
             thisWeek = thisWeek,
             weekFirstDay = currentWeek,
+            firstDay = firstActivity,
             cardioMinutes = cardioSets.sumOf { it.reps },
             cardioKcal = cardioSets.sumOf { it.kcal ?: 0 },
             waterGoalDays = waterGoalDays.size,
@@ -312,19 +330,6 @@ object Progress {
         val weeksSinceFirst = ((currentWeek - firstWeek) / 7).toInt() + 1
         val weeks = minOf(WEEKS, weeksSinceFirst).coerceAtLeast(1)
         return perWeek.takeLast(weeks).sum().toDouble() / weeks
-    }
-
-    /** Maior sequência de dias consecutivos numa lista de dias ordenada. */
-    fun longestRun(sortedDays: List<Long>): Int {
-        var best = 0
-        var run = 0
-        var previous: Long? = null
-        for (d in sortedDays) {
-            run = if (previous != null && d == previous + 1) run + 1 else 1
-            best = maxOf(best, run)
-            previous = d
-        }
-        return best
     }
 
     /** Recorde = a carga mais alta de um dia que supera tudo o que o exercício já tinha (o 1º registro só vira base). */
@@ -398,7 +403,7 @@ object Progress {
             count("water_7", "水", "Bem hidratado", "Bata a meta de água em 7 dias.", s.waterGoalDays, 7),
             Achievement(
                 "weight_goal", "的", "Rumo à meta", "Varie 2 kg na direção do seu objetivo (ou fique estável, se o objetivo é manter).",
-                towardsTenths, 20, "%.1f / 2 kg".format(towardsTenths / 10.0)
+                towardsTenths, 20, "${decimal(towardsTenths / 10.0)} / 2 kg"
             )
         )
     }

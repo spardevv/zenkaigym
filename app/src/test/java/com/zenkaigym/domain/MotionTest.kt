@@ -24,30 +24,6 @@ class MotionStaggerTest {
     }
 }
 
-class MotionTabDirectionTest {
-    private val order = listOf("home", "workout", "diet", "foods", "profile")
-
-    @Test
-    fun movingRightIsForward() {
-        assertEquals(1, Motion.tabDirection(order, "home", "workout"))
-        assertEquals(1, Motion.tabDirection(order, "home", "profile"))
-    }
-
-    @Test
-    fun movingLeftIsBackward() {
-        assertEquals(-1, Motion.tabDirection(order, "diet", "home"))
-        assertEquals(-1, Motion.tabDirection(order, "profile", "foods"))
-    }
-
-    @Test
-    fun sameOrUnknownTabHasNoDirection() {
-        assertEquals(0, Motion.tabDirection(order, "diet", "diet"))
-        assertEquals(0, Motion.tabDirection(order, "diet", "settings"))
-        assertEquals(0, Motion.tabDirection(order, null, "diet"))
-        assertEquals(0, Motion.tabDirection(order, "diet", null))
-    }
-}
-
 class MotionSegmentFractionsTest {
     private fun assertFractions(expected: List<Float>, actual: List<Float>) {
         assertEquals(expected.size, actual.size)

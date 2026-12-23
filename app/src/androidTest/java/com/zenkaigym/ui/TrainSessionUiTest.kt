@@ -1,5 +1,6 @@
 package com.zenkaigym.ui
 
+import org.junit.Assert.assertEquals
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -33,17 +34,18 @@ class TrainSessionUiTest {
     private lateinit var app: TestApp
     private lateinit var day: WorkoutDayFull
 
-    @After fun tearDown() { app.close() }
+    /** O descanso vive no processo: encerra para não correr no teste seguinte. */
+    @After fun tearDown() { app.viewModel.stopRest(); app.close() }
 
     /**
      * Prepara o treino de hoje com todas as séries de trabalho registradas, menos as [left] últimas do primeiro
      * exercício que tenha séries suficientes (não depende de como o planejador montou o fim da sessão do dia).
      * Devolve o nº de séries desse exercício. O modo treino abre direto na página dele.
      */
-    private fun prepare(left: Int): Int {
+    private fun prepare(left: Int, asked: Boolean = true): Int {
         app = TestApp.create().withWorkoutEveryDay()
-        // Sem isto o modo treino pede a permissão de notificação e o diálogo do sistema cobre o teste.
-        app.viewModel.markRestPermissionAsked()
+        // Sem isto o modo treino oferece os avisos do descanso e a janela cobre o teste.
+        if (asked) app.viewModel.markRestPermissionAsked()
         // Ainda sem conteúdo composto: coleta o fluxo direto até a sessão de hoje existir.
         day = runBlocking { withTimeout(10_000) { app.viewModel.todayWorkout.first { it.session != null } } }.session!!
         val epochDay = app.viewModel.clock.value.epochDay
@@ -103,6 +105,31 @@ class TrainSessionUiTest {
         // Com tudo feito, não sobra descanso correndo.
         rule.waitUntil(5_000) { app.viewModel.rest.value == null }
         rule.onNodeWithText("Treino concluído").assertIsDisplayed()
+    }
+
+    /** A permissão só é pedida depois de explicada, quando o primeiro descanso começa. */
+    @Test fun primeiroDescansoExplicaANotificacaoAntesDePedir() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val granted = androidx.core.content.ContextCompat.checkSelfPermission(context, "android.permission.POST_NOTIFICATIONS") ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        org.junit.Assume.assumeTrue(android.os.Build.VERSION.SDK_INT >= 33 && !granted)
+        val sets = prepare(left = 2, asked = false)
+        rule.setContent(screen())
+        val first = "Marcar série ${sets - 1} como feita"
+        waitUntilCanMark(first)
+        rule.onAllNodes(hasText("AVISAR O FIM DO DESCANSO?")).assertCountEquals(0)
+        // O cronômetro do descanso redesenha a tela sem parar: para o relógio, espera a janela e encerra o descanso.
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithContentDescription(first).performClick()
+        rule.waitUntil(5_000) {
+            rule.mainClock.advanceTimeByFrame()
+            rule.onAllNodes(hasText("AVISAR O FIM DO DESCANSO?")).fetchSemanticsNodes().isNotEmpty()
+        }
+        app.viewModel.stopRest()
+        rule.mainClock.autoAdvance = true
+        rule.onNodeWithText("AGORA NÃO").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("AVISAR O FIM DO DESCANSO?")).fetchSemanticsNodes().isEmpty() }
+        assertEquals(false, app.viewModel.shouldAskRestPermission())
     }
 
     /** Pulou para o 4º exercício: marcar séries nele não volta ao que ficou para trás, e o botão segue nele. */

@@ -1,12 +1,9 @@
 package com.zenkaigym.ui.components
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
@@ -22,38 +19,32 @@ class HeaderNav(val toDojo: () -> Unit, val toMenu: (() -> Unit)?)
 val LocalHeaderNav = staticCompositionLocalOf<HeaderNav?> { null }
 
 /**
- * Barra de cima das telas internas, com [actions] à direita. Nas telas abertas pelo menu, à esquerda ficam dois
- * botões só de ícone: voltar ao menu (seta) e ir para o Dojo (道). Numa subpágina, [backLabel] diz para onde o
- * primeiro botão volta. [showDojo] desliga o 道 onde ele sobraria. Entra no parâmetro `back` do [ZenFixedHeader].
+ * Botões do começo do cabeçalho das telas internas: voltar ao menu (seta) e ir para o Dojo (道), só de ícone.
+ * Numa subpágina, [backLabel] diz para onde o primeiro botão volta; [iconOnly] deixa o rótulo só para o leitor de
+ * tela. [showDojo] desliga o 道 onde ele sobraria. Entra no parâmetro `back` do [ZenFixedHeader].
  */
 @Composable
-fun HeaderBar(
-    onBack: () -> Unit,
-    backLabel: String? = null,
-    showDojo: Boolean = true,
-    actions: @Composable RowScope.() -> Unit = {}
-) {
+fun HeaderBar(onBack: () -> Unit, backLabel: String? = null, showDojo: Boolean = true, iconOnly: Boolean = false) {
     val nav = LocalHeaderNav.current
     // Na tela principal o voltar dela leva ao Dojo; numa subpágina, o Dojo vem dos atalhos do app.
     val toDojo = if (!showDojo) null else if (backLabel == null) onBack else nav?.toDojo
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        if (backLabel != null) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (backLabel != null && !iconOnly) {
             ZenButton(backLabel, onBack, accent = Zen.p.card, small = true, leading = ZenIcons.ArrowLeft)
-            Spacer(Modifier.width(8.dp))
-        } else nav?.toMenu?.let { toMenu ->
-            val description = tr("Voltar para o menu")
-            ZenButton(
-                "", toMenu, accent = Zen.p.card, small = true, leading = ZenIcons.ArrowLeft,
-                modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description }
-            )
-            Spacer(Modifier.width(8.dp))
+        } else {
+            val back = if (backLabel != null) onBack else nav?.toMenu
+            val description = if (backLabel != null) tr("Voltar para {0}", backLabel) else tr("Voltar para o menu")
+            back?.let {
+                ZenButton(
+                    "", it, accent = Zen.p.card, small = true, leading = ZenIcons.ArrowLeft,
+                    modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description }
+                )
+            }
         }
         toDojo?.let {
             val description = tr("Ir para o Dojo")
             ZenButton("道", it, accent = Zen.p.card, small = true, modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description })
         }
-        Spacer(Modifier.weight(1f))
-        actions()
     }
 }
 

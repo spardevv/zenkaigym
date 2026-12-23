@@ -1,5 +1,6 @@
 package com.zenkaigym.ui.components
 
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -47,7 +48,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Outline
@@ -342,7 +342,7 @@ fun ZenHeader(
     val p = Zen.p
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(title.uppercase(), style = MaterialTheme.typography.displayMedium)
+            Text(title.uppercase(), Modifier.semantics { heading() }, style = MaterialTheme.typography.displayMedium)
             Box(Modifier.width(72.dp).height(6.dp).clip(Zen.look.smallShape).background(accent))
             if (subtitle != null) {
                 Spacer(Modifier.height(6.dp))
@@ -356,7 +356,8 @@ fun ZenHeader(
 
 /**
  * Cabeçalho fixo da página (título, subtítulo e selo), sempre no topo e fora da rolagem: o conteúdo da tela
- * rola abaixo dele. [back], quando informado, é o botão "voltar" das telas internas e fica junto do cabeçalho.
+ * rola abaixo dele. Com [back] (os botões de voltar das telas internas), tudo cabe em uma linha: voltar, título,
+ * [actions] e o selo, para sobrar altura ao conteúdo. [showSeal] tira o selo onde a linha não tem espaço.
  */
 @Composable
 fun ZenFixedHeader(
@@ -366,17 +367,44 @@ fun ZenFixedHeader(
     subtitle: String? = null,
     accent: Color = Aka,
     back: (@Composable () -> Unit)? = null,
+    actions: (@Composable () -> Unit)? = null,
+    showSeal: Boolean = true,
     trailing: (@Composable () -> Unit)? = null
 ) {
     val gutter = currentWindowLayout.gutter
     Column(modifier.fillMaxWidth().padding(start = gutter, end = gutter, top = gutter, bottom = 10.dp)) {
         if (back != null) {
-            back()
-            Spacer(Modifier.height(10.dp))
-        }
-        ZenHeader(title, kanji, subtitle = subtitle, accent = accent, trailing = trailing)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                back()
+                Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                    FitTitle(title.uppercase())
+                    Box(Modifier.width(48.dp).height(5.dp).clip(Zen.look.smallShape).background(accent))
+                    if (subtitle != null) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(subtitle, color = Zen.p.muted, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                actions?.invoke()
+                if (showSeal) KanjiBadge(kanji, Modifier.padding(start = 4.dp), color = accent, size = 44.dp)
+            }
+        } else ZenHeader(title, kanji, subtitle = subtitle, accent = accent, trailing = trailing)
     }
 }
+
+/** Título do cabeçalho de uma linha: encolhe até caber; no menor tamanho, os longos quebram em duas linhas. */
+@Composable
+private fun FitTitle(text: String) {
+    val style = MaterialTheme.typography.displayMedium
+    var size by remember(text) { mutableFloatStateOf(style.fontSize.value) }
+    val smallest = size <= MIN_TITLE_SP
+    Text(
+        text, Modifier.semantics { heading() }, style = style, fontSize = size.sp, lineHeight = (size * 1.1f).sp,
+        maxLines = if (smallest) 2 else 1, softWrap = smallest, overflow = TextOverflow.Ellipsis,
+        onTextLayout = { if (it.hasVisualOverflow && size > MIN_TITLE_SP) size = (size - 2f).coerceAtLeast(MIN_TITLE_SP) }
+    )
+}
+
+private const val MIN_TITLE_SP = 18f
 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier, accent: Color = Aka) {

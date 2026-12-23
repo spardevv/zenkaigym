@@ -89,7 +89,7 @@ class RecipeRepositoryTest {
     fun receitaDoCatalogoCriaIngredientesFaltantesEReaproveitaAlimentoDeMesmoNome() = runBlocking {
         // Quem já tinha o "alimento-receita" (ex.: importado de um backup) continua com o mesmo id.
         val oldId = db.foodDao().insert(Food(name = "Torta de frango fit", category = FoodCategory.PROTEIN, kcalPer100 = 1.0, proteinPer100 = 1.0, carbsPer100 = 1.0, fatPer100 = 1.0))
-        val entry = RecipeCatalog.byKey("torta_frango")!!
+        val entry = RecipeCatalog.all.first { it.key == "torta_frango" }
         val id = repo.installCatalogRecipe(entry)
         val r = db.recipeDao().getRecipe(id)!!
         assertEquals(oldId, r.food.id)
@@ -120,6 +120,57 @@ class RecipeRepositoryTest {
         val after = repo.proposedDiet.first()!!
         assertTrue(after.meals.flatMap { it.items }.none { it.food.id == victim.food.id })
         assertEquals(PlanStatus.PROPOSED, after.plan.status)
+    }
+
+    /** Receita própria com ingrediente próprio, dieta ativa e um alimento próprio que ninguém usa. */
+    private suspend fun minhaReceitaEDietaAtiva() {
+        fun own(name: String) = Food(name = name, category = FoodCategory.CARB, kcalPer100 = 100.0, proteinPer100 = 5.0, carbsPer100 = 15.0, fatPer100 = 2.0)
+        val flour = db.foodDao().insert(own("Farinha da vó"))
+        repo.saveRecipe(
+            ZenRepository.RecipeDraft(
+                name = "Pão da vó", category = FoodCategory.CARB, unitLabel = null, unitGrams = null, yieldGrams = 500,
+                steps = "", storage = "", mealTypes = emptySet(), ingredients = listOf(flour to 400)
+            )
+        )
+        assertNull(repo.generateDietProposal())
+        repo.acceptDiet(repo.proposedDiet.first()!!.plan.id)
+        // Só depois da dieta pronta: antes, a sugestão poderia colocá-lo no cardápio.
+        val unused = db.foodDao().insert(own("Comida à toa"))
+        assertTrue(activeItems().none { it.foodId == unused })
+    }
+
+    private suspend fun activeItems() = repo.activeDiet.first()!!.meals.flatMap { m -> m.items.map { it.item } }.toSet()
+
+    private suspend fun assertRecipeIntact() {
+        val recipe = db.recipeDao().getRecipes().single()
+        assertEquals("Pão da vó", recipe.food.name)
+        assertEquals(listOf("Farinha da vó"), recipe.ingredients.map { it.food.name })
+    }
+
+    @Test
+    fun refazerSugestaoPreservaReceitasEDietaAtiva() = runBlocking {
+        minhaReceitaEDietaAtiva()
+        val before = activeItems()
+        repo.resetFoodsToSuggestion()
+        assertRecipeIntact()
+        assertEquals(before, activeItems())
+        val names = db.foodDao().getFoods().map { it.name }
+        assertTrue("Comida à toa" !in names)
+        assertEquals("alimento repetido", names.size, names.distinct().size)
+        assertTrue(names.containsAll(FoodExamples.all().map { it.name }))
+        assertTrue(repo.proposedDiet.first() != null)
+    }
+
+    @Test
+    fun removerAlimentosSoTiraOsQueNinguemUsa() = runBlocking {
+        minhaReceitaEDietaAtiva()
+        val before = activeItems()
+        repo.deleteUnusedFoods()
+        assertRecipeIntact()
+        assertEquals(before, activeItems())
+        val recipe = db.recipeDao().getRecipes().single()
+        val used = before.map { it.foodId } + recipe.food.id + recipe.ingredients.map { it.food.id }
+        assertEquals(used.toSet(), db.foodDao().getFoods().map { it.id }.toSet())
     }
 
     @Test

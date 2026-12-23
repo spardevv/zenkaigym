@@ -1,5 +1,9 @@
 package com.zenkaigym.ui.screens
 
+import com.zenkaigym.data.entity.ExerciseKind
+import com.zenkaigym.domain.setsText
+import com.zenkaigym.domain.daysText
+import com.zenkaigym.domain.exercisesText
 import com.zenkaigym.ui.components.ZenIcon
 import com.zenkaigym.ui.components.ZenIcons
 import androidx.compose.foundation.layout.Box
@@ -14,14 +18,10 @@ import com.zenkaigym.ui.components.AccordionCard
 import com.zenkaigym.util.todayDayOfWeek
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
-import com.zenkaigym.data.ExerciseCatalog
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.heightIn
 import com.zenkaigym.domain.tr
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -47,7 +47,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zenkaigym.data.entity.Exercise
@@ -68,15 +67,12 @@ import com.zenkaigym.ui.components.ZenCard
 import com.zenkaigym.ui.components.ZenChip
 import com.zenkaigym.ui.components.ZenDialog
 import com.zenkaigym.ui.components.ZenField
-import com.zenkaigym.ui.components.ZenHeader
 import com.zenkaigym.ui.components.ZenPage
 import com.zenkaigym.ui.components.currentWindowLayout
-import com.zenkaigym.ui.components.zenEntrance
 import com.zenkaigym.ui.theme.Aka
 import com.zenkaigym.ui.theme.Ao
 import com.zenkaigym.ui.theme.Ki
 import com.zenkaigym.ui.theme.Midori
-import com.zenkaigym.ui.theme.Sumi
 import com.zenkaigym.ui.theme.Sakura
 import com.zenkaigym.ui.theme.Zen
 import com.zenkaigym.util.WEEK_DAYS_SHORT
@@ -112,8 +108,7 @@ fun WorkoutScreen(viewModel: ZenViewModel, onBack: () -> Unit) {
     ZenPage {
       Column(Modifier.fillMaxSize()) {
         ZenFixedHeader(
-            tr("Treino"), "体", accent = Ki, subtitle = tr("Dias, horários e ficha"),
-            back = { HeaderBar(onBack) { MoreButton({ menuOpen = true }) } }
+            tr("Treino"), "体", accent = Ki, back = { HeaderBar(onBack) }, actions = { MoreButton({ menuOpen = true }) }
         )
         ZenTabs(WorkoutTab.entries.map { ZenTab(tr(it.pt), Ki) }, tabIndex, { tabIndex = it })
         Spacer(Modifier.height(10.dp))
@@ -140,7 +135,7 @@ fun WorkoutScreen(viewModel: ZenViewModel, onBack: () -> Unit) {
                         items(days, key = { it.day.id }) { day ->
                             val count = day.items.size
                             val window = windows[day.day.dayOfWeek]
-                            val meta = listOfNotNull(window?.format(), tr("{0} exercícios", count)).joinToString(" · ")
+                            val meta = listOfNotNull(window?.format(), exercisesText(count)).joinToString(" · ")
                             // Dias que entram, saem ou mudam de lugar (nova sugestão) deslizam em vez de pular.
                             AccordionCard(
                                 "${WEEK_DAYS_SHORT[day.day.dayOfWeek - 1].uppercase()} · ${tr(day.day.name)}", meta,
@@ -198,10 +193,10 @@ private fun PlanCard(shown: WorkoutPlanFull?, isProposal: Boolean, hasActive: Bo
         Text(tr(shown.plan.splitName), style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(6.dp))
         if (!isProposal) {
-            Text(tr("{0} dias · {1} exercícios", shown.days.size, shown.days.sumOf { it.items.size }), color = Zen.p.muted)
+            Text(daysText(shown.days.size) + " · " + exercisesText(shown.days.sumOf { it.items.size }), color = Zen.p.muted)
             return@ZenCard
         }
-        Text(tr("Toque num exercício para trocar, ajustar séries ou remover."), color = Zen.p.muted)
+        Text(tr("Toque num exercício para trocar, ajustar, mudar a ordem ou remover."), color = Zen.p.muted)
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ZenButton(tr("Aceitar"), { viewModel.acceptWorkout(shown.plan.id) }, Modifier.weight(1f), accent = Midori, fill = true)
@@ -226,16 +221,21 @@ private fun DayExercises(day: WorkoutDayFull, onEdit: (Long) -> Unit, onAdd: () 
             Column(Modifier.weight(1f)) {
                 Text(tr(entry.exercise.name), style = MaterialTheme.typography.bodyLarge)
                 Text(
-                    tr("{0} séries × {1} · {2}", entry.item.sets, entry.item.reps, entry.exercise.group.label),
+                    itemText(entry) + " · " + entry.exercise.group.label,
                     color = Zen.p.muted, style = MaterialTheme.typography.bodyMedium
                 )
             }
-            ZenIcon(ZenIcons.Swap, size = 20.dp, color = Zen.p.muted)
+            ZenIcon(ZenIcons.Edit, size = 20.dp, color = Zen.p.muted)
         }
     }
     Spacer(Modifier.height(6.dp))
     ZenButton(tr("+ Adicionar"), onAdd, accent = Ao, small = true)
 }
+
+/** "3 séries × 8-12"; o cardio de uma vez só mostra a duração ("10min"). */
+internal fun itemText(entry: WorkoutItemFull): String =
+    if (entry.exercise.kind == ExerciseKind.CARDIO && entry.item.sets == 1) entry.item.reps
+    else tr("{0} × {1}", setsText(entry.item.sets), entry.item.reps)
 
 /** Abas internas do Treino. */
 private enum class WorkoutTab(val pt: String) { PLAN("Ficha"), SCHEDULE("Agenda"), EXERCISES("Exercícios") }
@@ -244,7 +244,7 @@ private const val CLOSED = -1L
 
 // ---- Janelas de troca ----
 
-/** Séries, troca por outro exercício do mesmo grupo (do catálogo ou cadastrado na hora) ou remoção. */
+/** Séries, repetições, ordem no dia, troca por outro exercício do mesmo grupo (do catálogo ou cadastrado na hora) ou remoção. */
 @Composable
 private fun ExerciseItemDialog(day: WorkoutDayFull, entry: WorkoutItemFull, exercises: List<Exercise>, viewModel: ZenViewModel, onClose: () -> Unit) {
     val group = entry.exercise.group
@@ -263,14 +263,35 @@ private fun ExerciseItemDialog(day: WorkoutDayFull, entry: WorkoutItemFull, exer
         Spacer(Modifier.height(8.dp))
         ZenButton(tr("Fechar"), onClose, accent = Zen.p.card, fill = true, small = true)
     }) {
+        val position = day.items.sortedBy { it.item.position }.indexOfFirst { it.item.id == entry.item.id }
+        Text(group.label, color = Zen.p.muted)
+        Spacer(Modifier.height(4.dp))
         Stepper(
-            tr("{0} séries", entry.item.sets),
+            setsText(entry.item.sets),
             onMinus = { viewModel.setWorkoutSets(entry.item.id, entry.item.sets - 1) },
             onPlus = { viewModel.setWorkoutSets(entry.item.id, entry.item.sets + 1) },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
+            minusLabel = tr("Diminuir séries"), plusLabel = tr("Aumentar séries")
         )
         Spacer(Modifier.height(4.dp))
-        Text(tr("{0} repetições · {1}", entry.item.reps, group.label), color = Zen.p.muted)
+        val timed = entry.exercise.kind == ExerciseKind.HOLD || entry.exercise.kind == ExerciseKind.CARDIO
+        Stepper(
+            if (timed) entry.item.reps else tr("{0} repetições", entry.item.reps),
+            onMinus = { viewModel.stepWorkoutReps(entry.item.id, -1) },
+            onPlus = { viewModel.stepWorkoutReps(entry.item.id, +1) },
+            modifier = Modifier.fillMaxWidth(),
+            minusLabel = if (timed) tr("Diminuir tempo") else tr("Diminuir repetições"),
+            plusLabel = if (timed) tr("Aumentar tempo") else tr("Aumentar repetições")
+        )
+        Spacer(Modifier.height(4.dp))
+        Stepper(
+            tr("{0}º de {1} no dia", position + 1, day.items.size),
+            onMinus = { viewModel.moveWorkoutItem(entry.item.id, -1) },
+            onPlus = { viewModel.moveWorkoutItem(entry.item.id, +1) },
+            modifier = Modifier.fillMaxWidth(),
+            minusLabel = tr("Subir exercício"), plusLabel = tr("Descer exercício"),
+            minusIcon = ZenIcons.ChevronUp, plusIcon = ZenIcons.ChevronDown
+        )
         Spacer(Modifier.height(14.dp))
         Text(tr("TROCAR POR ({0})", group.label.uppercase()), color = Zen.p.muted, style = MaterialTheme.typography.labelSmall)
         Spacer(Modifier.height(4.dp))

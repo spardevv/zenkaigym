@@ -25,7 +25,6 @@ class ExerciseProgressTest {
         assertEquals(listOf(52.5, 55.0), progress.trend)
         assertEquals(55.0, progress.best, 0.0)
         assertEquals(2.5, progress.change!!, 0.0)
-        assertEquals(20L, progress.bestDay)
     }
 
     @Test
@@ -33,14 +32,12 @@ class ExerciseProgressTest {
         val progress = ExerciseProgress.from(listOf(log(10, 1, 30, 0.0), log(10, 2, 30, 0.0), log(20, 1, 45, 0.0)))
         assertFalse(progress.byLoad)
         assertEquals(listOf(60.0, 45.0), progress.trend)
-        assertEquals(10L, progress.bestDay)
         assertEquals(-15.0, progress.change!!, 0.0)
     }
 
     @Test
     fun empateNoRecordeFicaComODiaMaisAntigo() {
         val progress = ExerciseProgress.from(listOf(log(10, 1, 5, 80.0), log(20, 1, 5, 80.0)))
-        assertEquals(10L, progress.bestDay)
     }
 
     @Test
@@ -48,7 +45,6 @@ class ExerciseProgressTest {
         assertNull(ExerciseProgress.from(listOf(log(10, 1, 5, 80.0))).change)
         val empty = ExerciseProgress.from(emptyList())
         assertEquals(0.0, empty.best, 0.0)
-        assertNull(empty.bestDay)
         assertEquals(0.0, empty.bestOneRepMax, 0.0)
     }
 

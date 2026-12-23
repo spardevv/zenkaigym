@@ -101,6 +101,34 @@ class LoadAdviceTest {
         assertFalse(Progression.stalled(List(3) { session(8 to 100.0) }))
     }
 
+    /** Estagnado em 100 kg (4 sessões de 8 reps), já com o deload feito. */
+    private val stuckAt100 = List(4) { session(8 to 100.0, 8 to 100.0) }
+
+    @Test
+    fun depoisDoDeload_naoPedeOutro_buscaRepeticoesNaCargaNova() {
+        val sessions = stuckAt100 + listOf(session(8 to 90.0, 8 to 90.0))
+        assertFalse(Progression.stalled(sessions))
+        assertEquals(LoadAdvice.AddReps(90.0, 9), Progression.advise(sessions, "8-12", ExerciseKind.COMPOUND))
+    }
+
+    @Test
+    fun depoisDoDeload_voltaASubirAoChegarNoTopo() {
+        val sessions = stuckAt100 + listOf(session(10 to 90.0), session(12 to 90.0))
+        assertEquals(LoadAdvice.AddWeight(90.0, 92.5), Progression.advise(sessions, "8-12", ExerciseKind.COMPOUND))
+    }
+
+    @Test
+    fun estagnandoDeNovoNaCargaNova_sugereOutroDeload() {
+        val sessions = stuckAt100.take(2) + List(4) { session(8 to 90.0) }
+        assertEquals(LoadAdvice.Deload(90.0, 80.0), Progression.advise(sessions, "8-12", ExerciseKind.COMPOUND))
+    }
+
+    @Test
+    fun umDiaUmPoucoMaisLeveNaoContaComoDeload() {
+        val sessions = List(3) { session(8 to 100.0) } + listOf(session(8 to 97.5), session(8 to 97.5))
+        assertTrue(Progression.stalled(sessions))
+    }
+
     // ---- Sem conselho ----
 
     @Test
@@ -143,8 +171,8 @@ class LoadAdviceTest {
         assertEquals(40.0, Progression.roundDown(40.5, 2.5), 0.0)
         assertEquals(42.5, Progression.roundDown(42.5, 2.5), 0.0)
         assertEquals("22", Progression.kgText(22.0))
-        assertEquals("22.5", Progression.kgText(22.5))
-        assertEquals("90.1", Progression.kgText(90.1000000001))
+        assertEquals("22,5", Progression.kgText(22.5))
+        assertEquals("90,1", Progression.kgText(90.1000000001))
     }
 
     @Test

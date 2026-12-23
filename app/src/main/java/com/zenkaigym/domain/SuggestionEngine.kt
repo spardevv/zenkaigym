@@ -11,9 +11,8 @@ import com.zenkaigym.data.entity.UserProfile
  * fallback para as regras quando estiver offline.
  */
 interface SuggestionEngine {
-    suspend fun nutritionTarget(profile: UserProfile, trainingDays: Int): NutritionTarget
+    suspend fun nutritionTarget(profile: UserProfile, weeklyMinutes: Int): NutritionTarget
     suspend fun workoutPlan(request: WorkoutRequest, catalog: List<Exercise>): PlannedWorkout
-    suspend fun dietPlan(target: NutritionTarget, foods: List<Food>, mealTypes: List<MealType>): DietSuggestion
     suspend fun weeklyDietPlan(
         target: NutritionTarget, foods: List<Food>, mealTypes: List<MealType>, cheat: CheatDay?,
         recipes: List<RecipePick> = emptyList()
@@ -21,16 +20,13 @@ interface SuggestionEngine {
 }
 
 class RuleBasedEngine : SuggestionEngine {
-    override suspend fun nutritionTarget(profile: UserProfile, trainingDays: Int) =
+    override suspend fun nutritionTarget(profile: UserProfile, weeklyMinutes: Int) =
         NutritionCalculator.suggest(
-            profile.sex, profile.weightKg, profile.heightCm, profile.age, profile.goal, trainingDays
+            profile.sex, profile.weightKg, profile.heightCm, profile.age, profile.goal, weeklyMinutes
         )
 
     override suspend fun workoutPlan(request: WorkoutRequest, catalog: List<Exercise>) =
         WorkoutPlanner.plan(request, catalog)
-
-    override suspend fun dietPlan(target: NutritionTarget, foods: List<Food>, mealTypes: List<MealType>) =
-        DietPlanner.plan(target, foods, mealTypes)
 
     override suspend fun weeklyDietPlan(
         target: NutritionTarget, foods: List<Food>, mealTypes: List<MealType>, cheat: CheatDay?, recipes: List<RecipePick>

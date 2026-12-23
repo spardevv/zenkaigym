@@ -3,7 +3,6 @@ package com.zenkaigym.domain
 import com.zenkaigym.data.entity.ExerciseKind
 import kotlin.math.floor
 import kotlin.math.max
-import kotlin.math.roundToInt
 
 /** Série realizada, sem dependência do banco. [rir] = repetições que ainda sobravam (null = não anotado). */
 data class DoneSet(val reps: Int, val weightKg: Double, val rir: Int? = null)
@@ -24,14 +23,14 @@ sealed interface LoadAdvice {
 }
 
 object Progression {
-    /** Passo usado quando o tipo do exercício não é conhecido. */
-    const val STEP_KG = 2.0
-
     /** Sessões seguidas sem superar o melhor 1RM estimado para sugerir deload. */
     const val STALL_SESSIONS = 3
 
     /** Corte do deload: 10% a menos. */
     const val DELOAD_FACTOR = 0.9
+
+    /** Uma sessão com a carga ao menos 5% menor que a da anterior começa uma fase nova (deload ou recomeço). */
+    private const val PHASE_CUT = 0.95
 
     /** Sobrando ao menos tantas repetições em todas as séries, a carga está leve. */
     const val EASY_RIR = 3
@@ -50,18 +49,6 @@ object Progression {
         ExerciseKind.COMPOUND -> 2.5
         ExerciseKind.ISOLATION -> 1.0
         ExerciseKind.HOLD, ExerciseKind.CARDIO -> 0.0
-    }
-
-    /**
-     * Carga sugerida para a próxima vez. Se todas as séries da última vez chegaram ao topo da faixa,
-     * sobe [step]; senão mantém a maior carga usada. Sem histórico, devolve null.
-     */
-    fun nextWeight(last: List<DoneSet>, planned: String, step: Double = STEP_KG): Double? {
-        if (last.isEmpty()) return null
-        val top = last.maxOf { it.weightKg }
-        val range = parseReps(planned) ?: return top
-        val hitTop = last.all { it.reps >= range.max }
-        return if (hitTop && top > 0) top + step else top
     }
 
     /**
@@ -92,13 +79,23 @@ object Progression {
         return null
     }
 
-    /** As últimas [STALL_SESSIONS] sessões não passaram do melhor 1RM estimado de antes delas. */
+    /**
+     * As últimas [STALL_SESSIONS] sessões não passaram do melhor 1RM estimado de antes delas. Só contam as sessões
+     * desde a última redução de carga: comparar com as de antes dela pediria um deload atrás do outro.
+     */
     fun stalled(sessions: List<List<DoneSet>>): Boolean {
-        val done = sessions.filter { it.isNotEmpty() }
+        val done = currentPhase(sessions.filter { it.isNotEmpty() })
         if (done.size <= STALL_SESSIONS) return false
         val before = done.dropLast(STALL_SESSIONS).maxOf { bestOneRepMax(it) }
         val recent = done.takeLast(STALL_SESSIONS).maxOf { bestOneRepMax(it) }
         return before > 0.0 && recent <= before
+    }
+
+    /** Sessões desde a última redução de carga (todas, se nunca houve). */
+    private fun currentPhase(sessions: List<List<DoneSet>>): List<List<DoneSet>> {
+        val top = sessions.map { day -> day.maxOf { it.weightKg } }
+        val start = top.indices.lastOrNull { it > 0 && top[it] <= top[it - 1] * PHASE_CUT } ?: 0
+        return sessions.drop(start)
     }
 
     /** Arredonda para baixo no múltiplo de [step] (ex.: 40.5 com passo 2.5 vira 40). */
@@ -165,9 +162,6 @@ object Progression {
     /** Volume total (carga × repetições). */
     fun volume(sets: List<DoneSet>): Double = sets.sumOf { it.weightKg * it.reps }
 
-    /** Carga em texto sem zeros inúteis: 22.0 -> "22", 22.5 -> "22.5". */
-    fun kgText(kg: Double): String {
-        val rounded = (kg * 100).roundToInt() / 100.0
-        return if (rounded % 1.0 == 0.0) rounded.toLong().toString() else rounded.toString()
-    }
+    /** Carga em texto sem zeros inúteis: 22.0 -> "22", 22.5 -> "22,5". */
+    fun kgText(kg: Double): String = decimal(kg, 2, trim = true)
 }

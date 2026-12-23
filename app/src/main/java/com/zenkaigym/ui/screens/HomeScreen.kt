@@ -1,5 +1,7 @@
 package com.zenkaigym.ui.screens
 
+import com.zenkaigym.domain.setsText
+import com.zenkaigym.domain.exercisesText
 import com.zenkaigym.ui.theme.Daidai
 import com.zenkaigym.domain.NameValidator
 import com.zenkaigym.ui.components.ZenDialog
@@ -52,7 +54,6 @@ import com.zenkaigym.domain.WeekStrip
 import com.zenkaigym.domain.WorkoutPlanner
 import com.zenkaigym.domain.WorkoutSwaps
 import com.zenkaigym.domain.WorkoutWeek
-import com.zenkaigym.data.entity.ExerciseKind
 import com.zenkaigym.data.entity.Goal
 import kotlin.math.roundToInt
 import androidx.compose.foundation.clickable
@@ -62,7 +63,6 @@ import com.zenkaigym.data.entity.MealSlot
 import com.zenkaigym.data.entity.MealType
 import com.zenkaigym.data.entity.WorkoutPlanFull
 import com.zenkaigym.domain.MealSchedule
-import com.zenkaigym.domain.Portions
 import com.zenkaigym.util.dayOfWeekFromEpochDay
 import com.zenkaigym.domain.TimeWindow
 import com.zenkaigym.domain.windowsByDay
@@ -72,7 +72,6 @@ import com.zenkaigym.ui.components.SectionTitle
 import com.zenkaigym.ui.components.ZenButton
 import com.zenkaigym.ui.components.ZenCard
 import com.zenkaigym.ui.components.ZenChip
-import com.zenkaigym.ui.components.ZenHeader
 import com.zenkaigym.ui.components.ZenPage
 import com.zenkaigym.ui.components.ZenProgressBar
 import com.zenkaigym.domain.Water
@@ -195,7 +194,7 @@ fun HomeScreen(viewModel: ZenViewModel, onNavigate: (String) -> Unit, showMenuSe
                         compact = tight
                     ) { day ->
                         // O treino de hoje já aparece com as trocas feitas só para hoje.
-                        WorkoutSwaps.apply(day, swaps, exercises)
+                        WorkoutSwaps.apply(day, swaps, exercises, goal)
                     }
                 }
                 val mealCard: @Composable () -> Unit = {
@@ -224,7 +223,7 @@ fun HomeScreen(viewModel: ZenViewModel, onNavigate: (String) -> Unit, showMenuSe
                 }
                 // Faixa da semana: sem cartão, largura total. Sem estatísticas (carregando) mostra os quadrados vazios.
                 val stripDays = remember(weekStart, clock.epochDay, stats, windows) {
-                    WeekStrip.days(weekStart, clock.epochDay, stats?.weekDots.orEmpty(), windows.keys)
+                    WeekStrip.days(weekStart, clock.epochDay, stats?.weekDots.orEmpty(), windows.keys, since = stats?.firstDay ?: clock.epochDay)
                 }
                 DojoWeekStrip(
                     stripDays, sessions = stats?.weekSessions ?: 0, planned = stats?.plannedPerWeek ?: windows.size,
@@ -354,7 +353,7 @@ private fun TodayWorkout(
                 Text(tr(today.day.name).uppercase(), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 // Resumo: quantos exercícios e séries (e de que dia foi remarcado, se for o caso).
                 val summary = (if (window != null && !timeBeside) window.format() + " · " else "") +
-                    tr("{0} exercícios · {1} séries", items.size, items.sumOf { it.item.sets }) +
+                    exercisesText(items.size) + " · " + setsText(items.sumOf { it.item.sets }) +
                     if (assignment.moved) " · " + tr("Remarcado de {0}", WEEK_DAYS_SHORT[today.day.dayOfWeek - 1]) else ""
                 Text(summary, color = Zen.p.muted, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (!compactHeight) {

@@ -1,5 +1,7 @@
 package com.zenkaigym.ui
 
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.Modifier
@@ -100,6 +102,21 @@ class SetupUiTest {
         rule.onNodeWithText("MONTAR MEU TREINO").performClick()
         rule.waitUntil(10_000) { runBlocking { app.repo.profile.first()?.name } != null }
         assertEquals("Ana", runBlocking { app.repo.profile.first() }?.name)
+    }
+
+    @Test fun umBotaoSoAceitaOTreinoESegueParaADieta() {
+        start()
+        fill("175", "72,5", "30")
+        rule.onNodeWithText("CONTINUAR").performClick()
+        rule.onNodeWithText("MONTAR MEU TREINO").performClick()
+        rule.waitUntil(10_000) { app.viewModel.proposedWorkout.value != null && app.viewModel.busy.value == null }
+        rule.onAllNodesWithText("ACEITAR TREINO").assertCountEquals(0)
+        rule.onNodeWithText("ACEITAR E CONTINUAR").assertIsDisplayed().performClick()
+        rule.waitUntil(10_000) { app.viewModel.activeWorkout.value != null }
+        // Na dieta, aceitar também fica no rodapé: à vista sem rolar.
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("ACEITAR DIETA E IR PARA O DOJO").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitForIdle()
+        rule.onNodeWithText("ACEITAR DIETA E IR PARA O DOJO").assertIsDisplayed()
     }
 
     @Test fun etapaSeguinteAbreNoTopoMesmoComAAnteriorRolada() {

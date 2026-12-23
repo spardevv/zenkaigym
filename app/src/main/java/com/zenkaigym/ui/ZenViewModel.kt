@@ -11,6 +11,7 @@ import com.zenkaigym.domain.ProgressStats
 import com.zenkaigym.domain.ProgressInput
 import com.zenkaigym.domain.Progress
 import com.zenkaigym.data.entity.Goal
+import com.zenkaigym.data.entity.GoalLog
 import com.zenkaigym.data.entity.MealSlot
 import com.zenkaigym.data.entity.WeightEntry
 import androidx.lifecycle.ViewModel
@@ -37,10 +38,7 @@ import com.zenkaigym.domain.Water
 import com.zenkaigym.domain.DaySummary
 import com.zenkaigym.domain.WorkoutSummary
 import com.zenkaigym.notify.RestTimer
-import com.zenkaigym.domain.DietProgress
 import com.zenkaigym.domain.DoneSet
-import com.zenkaigym.domain.Stats
-import com.zenkaigym.domain.TrainingProgress
 import com.zenkaigym.domain.Progression
 import com.zenkaigym.data.entity.UserProfile
 import com.zenkaigym.data.repo.ZenRepository
@@ -312,7 +310,7 @@ class ZenViewModel(
 
     fun stopRest() = RestTimer.stop()
 
-    /** Pedir a permissão de notificações uma vez ao abrir o modo treino (para o descanso aparecer fora do app). */
+    /** Pedir a permissão de notificações uma vez, quando o primeiro descanso começa (para o descanso aparecer fora do app). */
     fun shouldAskRestPermission(): Boolean = !flags.restPermissionAsked
 
     fun markRestPermissionAsked() {
@@ -351,19 +349,6 @@ class ZenViewModel(
     // ---- Progresso (gráficos do perfil) ----
 
     private val today = clock.map { it.epochDay }.distinctUntilChanged()
-
-    val trainingProgress: StateFlow<TrainingProgress?> = combine(today, _weekStart) { day, start -> day to start }.flatMapLatest { (day, start) ->
-        // Vai até 30 dias atrás também, para o total de treinos do mês.
-        val from = minOf(Stats.firstDay(day, start), day - 29)
-        combine(repo.volumePerDay(from), repo.finishedWorkoutDays(from)) { volume, finished ->
-            Stats.training(
-                volumePerDay = volume.associate { it.epochDay to it.volume },
-                sessionDays = volume.filter { it.sets > 0 }.map { it.epochDay }.toSet() + finished,
-                today = day,
-                weekStart = start
-            )
-        }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     // ---- Semana corrente (reorganiza o treino e o saldo da dieta) ----
 
@@ -423,23 +408,17 @@ class ZenViewModel(
     val weekExtras: StateFlow<List<MealExtra>> = weekFrom.flatMapLatest { repo.extrasFrom(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val dietProgress: StateFlow<DietProgress?> = today.flatMapLatest { day ->
-        combine(repo.mealsDonePerDay(day - Stats.DIET_DAYS), repo.mealSlots) { done, slots ->
-            Stats.diet(done.associate { it.epochDay to it.count }, slots.size, day)
-        }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-
     // ---- Evolução (nível, sequências, recordes e conquistas) ----
 
     private class StatsData(
         val sets: List<SetLog>, val logs: List<WorkoutLog>, val checks: List<MealCheck>, val weights: List<WeightEntry>, val water: List<WaterLog>
     )
-    private class StatsMeta(val exercises: List<Exercise>, val profile: UserProfile?, val availability: List<Availability>, val slots: List<MealSlot>)
+    private class StatsMeta(val exercises: List<Exercise>, val profile: UserProfile?, val availability: List<Availability>, val slots: List<MealSlot>, val goals: List<GoalLog>)
 
     /** Tudo o que a tela de evolução e o nível do perfil mostram; recalculado quando algum registro muda. */
     val progressStats: StateFlow<ProgressStats?> = combine(
         combine(repo.allSets, repo.workoutLogsFrom(0L), repo.checksFrom(0L), repo.weights, repo.waterFrom(0L)) { s, l, c, w, h -> StatsData(s, l, c, w, h) },
-        combine(exercises, profile, availability, mealSlots) { e, p, a, m -> StatsMeta(e, p, a, m) },
+        combine(exercises, profile, availability, mealSlots, repo.goals) { e, p, a, m, g -> StatsMeta(e, p, a, m, g) },
         combine(today, _weekStart) { day, start -> day to start }
     ) { data, meta, (day, start) ->
         run {
@@ -449,7 +428,8 @@ class ZenViewModel(
                     mealsPerDay = meta.slots.size, weights = data.weights, goal = meta.profile?.goal ?: Goal.MAINTAIN,
                     plannedPerWeek = meta.availability.windowsByDay().size, today = day, weekStart = start,
                     water = data.water, waterGoalMl = Water.goalMl(meta.profile?.weightKg),
-                    secondaryOf = meta.exercises.associate { it.id to ExerciseCatalog.secondary(it) }
+                    secondaryOf = meta.exercises.associate { it.id to ExerciseCatalog.secondary(it) },
+                    goals = meta.goals
                 )
             )
         }
@@ -714,9 +694,9 @@ class ZenViewModel(
         working(tr("Removendo alimento…")) { repo.deleteFood(id) }
         toast(tr("Alimento removido."))
     }
-    fun deleteAllFoods() = launchSafe {
-        working(tr("Removendo alimentos…")) { repo.deleteAllFoods() }
-        toast(tr("Todos os alimentos foram removidos."))
+    fun deleteUnusedFoods() = launchSafe {
+        working(tr("Removendo alimentos…")) { repo.deleteUnusedFoods() }
+        toast(tr("Alimentos sem uso removidos."))
     }
     fun resetFoods() = launchSafe {
         working(tr("Refazendo lista e dieta…")) { repo.resetFoodsToSuggestion() }
@@ -741,6 +721,8 @@ class ZenViewModel(
     fun discardWorkout() = launchSafe { repo.discardWorkoutProposal() }
     fun removeWorkoutItem(id: Long) = launchSafe { repo.removeWorkoutItem(id) }
     fun setWorkoutSets(id: Long, sets: Int) = launchSafe { repo.setWorkoutSets(id, sets) }
+    fun stepWorkoutReps(id: Long, delta: Int) = launchSafe { repo.stepWorkoutReps(id, delta) }
+    fun moveWorkoutItem(id: Long, delta: Int) = launchSafe { repo.moveWorkoutItem(id, delta) }
     fun replaceExercise(itemId: Long, exercise: Exercise) = launchSafe { repo.replaceExercise(itemId, exercise.id) }
     fun addWorkoutItem(dayId: Long, exercise: Exercise) = launchSafe { repo.addWorkoutItem(dayId, exercise.id) }
 
@@ -776,7 +758,7 @@ class ZenViewModel(
                 distanceKm = distanceKm?.takeIf { cardio && it > 0 }, kcal = kcal
             )
         )
-        if (!warmup && Progression.isPersonalRecord(weightKg, best) && best > 0) toast(tr("Novo recorde! {0} kg", weightKg))
+        if (!warmup && Progression.isPersonalRecord(weightKg, best) && best > 0) toast(tr("Novo recorde! {0} kg", Progression.kgText(weightKg)))
     }
 
     /** Esforço (RIR) e nota de uma série já registrada hoje. */

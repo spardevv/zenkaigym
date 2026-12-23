@@ -257,5 +257,4 @@ object RecipeCatalog {
         )
     )
 
-    fun byKey(key: String): CatalogRecipe? = all.firstOrNull { it.key == key }
 }

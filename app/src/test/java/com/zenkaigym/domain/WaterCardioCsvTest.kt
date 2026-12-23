@@ -45,8 +45,8 @@ class WaterCardioCsvTest {
         assertEquals(0f, Water.fraction(100, 0), 0f)
         assertEquals("800 ml", Water.label(800))
         assertEquals("2 L", Water.label(2000))
-        assertEquals("2.45 L", Water.label(2450))
-        assertEquals("1.5 L", Water.label(1500))
+        assertEquals("2,45 L", Water.label(2450))
+        assertEquals("1,5 L", Water.label(1500))
     }
 
     // ---- Cardio ----

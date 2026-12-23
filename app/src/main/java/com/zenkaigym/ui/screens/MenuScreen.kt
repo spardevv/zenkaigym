@@ -1,5 +1,7 @@
 package com.zenkaigym.ui.screens
 
+import com.zenkaigym.domain.plural
+import com.zenkaigym.domain.decimal
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -66,13 +68,13 @@ fun MenuScreen(viewModel: ZenViewModel, onOpen: (String) -> Unit, onClose: () ->
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
 
     val workoutLine = workout?.let {
-        tr(it.plan.splitName) + " · " + tr("{0} dias de treino", availability.windowsByDay().size)
+        tr(it.plan.splitName) + " · " + availability.windowsByDay().size.let { n -> plural(n, tr("1 dia de treino"), tr("{0} dias de treino", n)) }
     } ?: tr("Sem ficha ainda")
     val kcal = profile?.targetKcal ?: suggested?.kcal
     val dietLine = kcal?.let { tr("{0} kcal · {1} refeições", it, slots.size) } ?: tr("Sem meta ainda")
     val level = stats?.level
     val levelLine = level?.let { tr("Nv {0} · {1} / {2} XP", it.level, it.xpIntoLevel, it.xpForNext) } ?: "—"
-    val profileLine = profile?.let { "%.1f kg".format(it.weightKg) + " · " + it.goal.label } ?: tr("Sem perfil ainda")
+    val profileLine = profile?.let { decimal(it.weightKg) + " kg · " + it.goal.label } ?: tr("Sem perfil ainda")
 
     ZenPage {
         Column(Modifier.fillMaxSize()) {

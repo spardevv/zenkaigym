@@ -27,10 +27,9 @@ object Water {
 
     fun fraction(ml: Int, goalMl: Int): Float = if (goalMl <= 0) 0f else (ml.toFloat() / goalMl).coerceIn(0f, 1f)
 
-    /** "2.45 L", "2 L" ou "800 ml" (litros a partir de 1000 ml). */
+    /** "2,45 L", "2 L" ou "800 ml" (litros a partir de 1000 ml). */
     fun label(ml: Int): String {
         if (ml < 1000) return "$ml ml"
-        val liters = String.format(java.util.Locale.US, "%.2f", ml / 1000.0).trimEnd('0').trimEnd('.')
-        return "$liters L"
+        return "${decimal(ml / 1000.0, 2, trim = true)} L"
     }
 }

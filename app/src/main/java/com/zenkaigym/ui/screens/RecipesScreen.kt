@@ -1,5 +1,6 @@
 package com.zenkaigym.ui.screens
 
+import com.zenkaigym.domain.plural
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -150,7 +151,7 @@ fun RecipesTab(viewModel: ZenViewModel) {
                         name = tr(c.name),
                         detail = macrosLine(preview) + " · " + catalogPortionLabel(c),
                         meals = mealsText(c.meals),
-                        badge = if (missing > 0) tr("faltam {0} alimentos", missing) else tr("você tem tudo"),
+                        badge = if (missing > 0) plural(missing, tr("falta 1 alimento"), tr("faltam {0} alimentos", missing)) else tr("você tem tudo"),
                         modifier = Modifier.animateItem(),
                         onClick = { catalogOpen = c }
                     )
@@ -246,8 +247,13 @@ internal fun RecipeDetailDialog(recipe: RecipeFull, viewModel: ZenViewModel, onE
         val portion = portionGrams(food)
         Text(tr("Porção: {0}", portionLabel(food)), style = MaterialTheme.typography.titleMedium)
         Text(macrosLine(Macros.of(food, portion.toDouble())), color = Zen.p.muted)
+        val portions = RecipeMath.portions(food, recipe.recipe.yieldGrams)
         Text(
-            tr("Rende {0} g ({1} porções) · 100 g: {2} kcal", recipe.recipe.yieldGrams, RecipeMath.portions(food, recipe.recipe.yieldGrams), food.kcalPer100.roundToInt()),
+            plural(
+                portions,
+                tr("Rende {0} g (1 porção) · 100 g: {1} kcal", recipe.recipe.yieldGrams, food.kcalPer100.roundToInt()),
+                tr("Rende {0} g ({1} porções) · 100 g: {2} kcal", recipe.recipe.yieldGrams, portions, food.kcalPer100.roundToInt())
+            ),
             color = Zen.p.muted, style = MaterialTheme.typography.bodyMedium
         )
         val meals = RecipeMath.decodeMeals(recipe.recipe.mealTypes)

@@ -183,6 +183,60 @@ class WorkoutPlannerTest {
     }
 
     @Test
+    fun poucosExercicios_comPeloMenosTresSeries() {
+        // minutos do dia -> máximo de exercícios de força
+        for ((minutes, max) in listOf(40 to 6, 60 to 8, 90 to 11)) for (n in 1..6) for (goal in Goal.entries) {
+            WorkoutPlanner.plan(request((1..n).associateWith { minutes }, goal), catalog).days.forEach { day ->
+                val where = "$n x $minutes $goal, dia ${day.dayOfWeek}"
+                assertTrue("$where: ${day.items.size} exercícios", day.items.size <= max)
+                assertTrue("$where: ${day.items.map { it.sets }}", day.items.all { it.sets >= 3 })
+                assertTrue(where, WorkoutPlanner.estimateMinutes(day, byId, goal, minutes) <= minutes)
+            }
+        }
+    }
+
+    @Test
+    fun tresHorasPorSemana_cobremOMinimoDeTodosOsMusculos() {
+        for (goal in Goal.entries) for (n in 3..6) {
+            val volume = WorkoutPlanner.weeklyVolume(WorkoutPlanner.plan(request((1..n).associateWith { 60 }, goal), catalog), byId)
+            val low = volume.filter { (g, v) -> v < WorkoutPlanner.minSets(g, Level.INTERMEDIATE) }
+            assertTrue("$n x 60 $goal abaixo do mínimo: $low", low.isEmpty())
+        }
+    }
+
+    @Test
+    fun umDiaPorSemana_treinaOCorpoTodo_semRepetirGrupo() {
+        for (goal in Goal.entries) {
+            val groups = WorkoutPlanner.plan(request(mapOf(1 to 60), goal), catalog).days.single().items.map { groupOf.getValue(it.exerciseId) }
+            assertEquals("$goal: $groups", groups.distinct(), groups)
+            assertTrue("$goal: $groups", groups.size >= 7)
+            assertTrue("$goal: $groups", MuscleGroup.SHOULDERS_SIDE in groups && MuscleGroup.ABS in groups)
+        }
+    }
+
+    private fun exercise(group: MuscleGroup, kind: ExerciseKind) = Exercise(99, "Teste", group, kind)
+    private val press = exercise(MuscleGroup.CHEST, ExerciseKind.COMPOUND)
+    private val crunch = exercise(MuscleGroup.ABS, ExerciseKind.ISOLATION)
+    private val plank = exercise(MuscleGroup.ABS, ExerciseKind.HOLD)
+    private val run = exercise(MuscleGroup.CARDIO, ExerciseKind.CARDIO)
+
+    @Test
+    fun exercicioAdicionado_entraComSeriesDoTipoDele() {
+        assertEquals(PlannedItem(99, 3, "6-10"), WorkoutPlanner.defaultItem(press, Goal.GAIN))
+        assertEquals(PlannedItem(99, 3, "15-20"), WorkoutPlanner.defaultItem(crunch, Goal.GAIN))
+        assertEquals(PlannedItem(99, 3, "30-45s"), WorkoutPlanner.defaultItem(plank, Goal.GAIN))
+        assertEquals(PlannedItem(99, 1, "10min"), WorkoutPlanner.defaultItem(run, Goal.GAIN))
+    }
+
+    @Test
+    fun trocarPorOutroTipo_ajustaAsRepeticoesEMantemAsSeries() {
+        assertEquals(PlannedItem(99, 4, "30-45s"), WorkoutPlanner.replacementItem(crunch, plank, 4, "15-20", Goal.GAIN))
+        assertEquals(PlannedItem(99, 4, "15-20"), WorkoutPlanner.replacementItem(crunch, crunch, 4, "15-20", Goal.GAIN))
+        assertEquals(PlannedItem(99, 1, "20min"), WorkoutPlanner.replacementItem(run, run, 1, "20min", Goal.GAIN))
+        assertEquals(PlannedItem(99, 1, "10min"), WorkoutPlanner.replacementItem(press, run, 4, "6-10", Goal.GAIN))
+    }
+
+    @Test
     fun machineNamesAllExistInTheCatalog() {
         val names = ExerciseCatalog.entries.map { it.name }.toSet()
         assertTrue(ExerciseCatalog.machines.filterNot { it in names }.toString(), names.containsAll(ExerciseCatalog.machines))

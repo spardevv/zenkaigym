@@ -1,5 +1,6 @@
 package com.zenkaigym.ui.screens
 
+import com.zenkaigym.domain.plural
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -45,7 +46,7 @@ import com.zenkaigym.util.WEEK_DAYS_SHORT
 fun DojoWeekStrip(days: List<WeekStripDay>, sessions: Int, planned: Int, level: LevelInfo?, onClick: () -> Unit) {
     val p = Zen.p
     val look = Zen.look
-    val summary = tr("Semana · {0}/{1} treinos", sessions, planned)
+    val summary = plural(planned, tr("Semana · {0}/{1} treino", sessions, planned), tr("Semana · {0}/{1} treinos", sessions, planned))
     val levelText = level?.let { tr("Nv {0} · {1} / {2} XP", it.level, it.xpIntoLevel, it.xpForNext) }
     // O leitor de tela ouve o que a faixa mostra (semana, nível e o estado dos dias); a ação é abrir a Evolução.
     val spoken = (listOfNotNull(summary, levelText) + WeekStrip.spokenDays(days, WEEK_DAYS_LONG)).joinToString(". ")

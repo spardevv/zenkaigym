@@ -15,17 +15,14 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
-import com.zenkaigym.ZenApp
 import com.zenkaigym.data.Backup
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -40,19 +37,11 @@ import com.zenkaigym.domain.SettingsSummary
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.zenkaigym.domain.AppLanguage
-import com.zenkaigym.domain.AppStyle
-import com.zenkaigym.domain.WeekStart
-import com.zenkaigym.ui.theme.Midori
-import com.zenkaigym.ui.theme.Sakura
 import com.zenkaigym.ui.theme.Ki
-import com.zenkaigym.domain.ThemeMode
 import com.zenkaigym.ui.ZenViewModel
 import com.zenkaigym.ui.components.SectionTitle
 import com.zenkaigym.ui.components.ZenButton
 import com.zenkaigym.ui.components.ZenCard
-import com.zenkaigym.ui.components.ZenChip
-import com.zenkaigym.ui.components.ZenHeader
 import com.zenkaigym.ui.components.ZenPage
 import com.zenkaigym.ui.components.currentWindowLayout
 import com.zenkaigym.ui.theme.Ao
@@ -86,7 +75,6 @@ fun SettingsScreen(viewModel: ZenViewModel, onBack: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var pendingImport by remember { mutableStateOf<Uri?>(null) }
-    val app = context.applicationContext as ZenApp
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri != null) viewModel.exportData(context, uri)
@@ -121,7 +109,7 @@ fun SettingsScreen(viewModel: ZenViewModel, onBack: () -> Unit = {}) {
       Column(Modifier.fillMaxSize()) {
         val open = page
         if (open == null) {
-            ZenFixedHeader(tr("Ajustes"), "設", accent = Ao, subtitle = tr("Estilo, treino, dados e app"), back = { HeaderBar(onBack) })
+            ZenFixedHeader(tr("Ajustes"), "設", accent = Ao, back = { HeaderBar(onBack) })
         } else {
             val title = when (open) {
                 SettingsPage.TRAINING -> tr("Modo treino")
@@ -131,7 +119,7 @@ fun SettingsScreen(viewModel: ZenViewModel, onBack: () -> Unit = {}) {
                 SettingsPage.ABOUT -> tr("Sobre")
                 SettingsPage.DANGER -> tr("Apagar todos os dados")
             }
-            ZenFixedHeader(title, "設", accent = Ao, back = { HeaderBar({ page = null }, backLabel = tr("Ajustes")) })
+            ZenFixedHeader(title, "設", accent = Ao, back = { HeaderBar({ page = null }, backLabel = tr("Ajustes"), iconOnly = true) })
         }
         Column(
             Modifier.weight(1f).verticalScroll(key(open) { rememberScrollState() }) // cada página começa do topo

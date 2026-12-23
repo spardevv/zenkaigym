@@ -11,6 +11,7 @@ import com.zenkaigym.data.entity.DietPlan
 import com.zenkaigym.data.entity.DietPlanFull
 import com.zenkaigym.data.entity.Exercise
 import com.zenkaigym.data.entity.Food
+import com.zenkaigym.data.entity.GoalLog
 import com.zenkaigym.data.entity.Meal
 import com.zenkaigym.data.entity.MealCheck
 import com.zenkaigym.data.entity.MealExtra
@@ -66,6 +67,17 @@ interface ProfileDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAvailability(list: List<Availability>)
+
+    // ---- Metas por data ----
+
+    @Query("SELECT * FROM goal_log ORDER BY epochDay")
+    fun observeGoals(): Flow<List<GoalLog>>
+
+    @Query("SELECT * FROM goal_log ORDER BY epochDay DESC LIMIT 1")
+    suspend fun latestGoal(): GoalLog?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertGoal(goal: GoalLog)
 }
 
 @Dao
@@ -88,8 +100,12 @@ interface FoodDao {
     @Query("DELETE FROM food WHERE id = :id")
     suspend fun delete(id: Long)
 
-    @Query("DELETE FROM food")
-    suspend fun deleteAll()
+    /** Apaga os alimentos que não estão em nenhuma receita (como prato ou ingrediente) nem em cardápio. */
+    @Query(
+        "DELETE FROM food WHERE id NOT IN (SELECT foodId FROM recipe) " +
+            "AND id NOT IN (SELECT foodId FROM recipe_ingredient) AND id NOT IN (SELECT foodId FROM meal_item)"
+    )
+    suspend fun deleteUnused()
 }
 
 @Dao
@@ -133,8 +149,17 @@ interface WorkoutDao {
     @Query("SELECT COALESCE(MAX(position), -1) FROM workout_item WHERE dayId = :dayId")
     suspend fun lastPosition(dayId: Long): Int
 
-    @Query("UPDATE workout_item SET exerciseId = :exerciseId WHERE id = :id")
-    suspend fun updateExercise(id: Long, exerciseId: Long)
+    @Query("SELECT * FROM workout_item WHERE id = :id")
+    suspend fun item(id: Long): WorkoutItem?
+
+    @Query("SELECT * FROM workout_item WHERE dayId = :dayId ORDER BY position, id")
+    suspend fun itemsOf(dayId: Long): List<WorkoutItem>
+
+    @Update
+    suspend fun updateItem(item: WorkoutItem)
+
+    @Query("SELECT * FROM exercise WHERE id = :id")
+    suspend fun exercise(id: Long): Exercise?
 
     @Insert
     suspend fun insertPlan(plan: WorkoutPlan): Long
@@ -172,14 +197,6 @@ interface WorkoutDao {
     @Query("DELETE FROM set_log WHERE epochDay = :epochDay AND exerciseId = :exerciseId AND setIndex = :setIndex")
     suspend fun deleteSet(epochDay: Long, exerciseId: Long, setIndex: Int)
 
-    /** Séries da última vez em que o exercício foi feito antes de [beforeDay]; vazio se nunca. */
-    @Query(
-        "SELECT * FROM set_log WHERE exerciseId = :exerciseId AND warmup = 0 AND epochDay = " +
-            "(SELECT MAX(epochDay) FROM set_log WHERE exerciseId = :exerciseId AND warmup = 0 AND epochDay < :beforeDay) " +
-            "ORDER BY setIndex"
-    )
-    suspend fun lastSets(exerciseId: Long, beforeDay: Long): List<SetLog>
-
     @Query("SELECT COALESCE(MAX(weightKg), 0) FROM set_log WHERE exerciseId = :exerciseId AND warmup = 0 AND epochDay < :beforeDay")
     suspend fun bestWeight(exerciseId: Long, beforeDay: Long): Double
 
@@ -215,16 +232,9 @@ interface WorkoutDao {
     @Query("DELETE FROM workout_log WHERE epochDay = :epochDay")
     suspend fun deleteWorkoutLog(epochDay: Long)
 
-    /** Volume (carga × repetições) e séries por dia, a partir de [from]. */
-    @Query("SELECT epochDay, SUM(weightKg * reps) AS volume, COUNT(*) AS sets FROM set_log WHERE epochDay >= :from AND warmup = 0 GROUP BY epochDay")
-    fun observeVolumePerDay(from: Long): Flow<List<DayVolume>>
-
     /** Todas as séries de trabalho já registradas: base das estatísticas de evolução (o banco é pequeno). */
     @Query("SELECT * FROM set_log WHERE warmup = 0")
     fun observeAllSets(): Flow<List<SetLog>>
-
-    @Query("SELECT epochDay FROM workout_log WHERE epochDay >= :from AND finished = 1")
-    fun observeFinishedDays(from: Long): Flow<List<Long>>
 
     /** Treinos marcados (feitos ou não realizados) a partir de [from]: reorganizam a semana. */
     @Query("SELECT * FROM workout_log WHERE epochDay >= :from")
@@ -321,9 +331,6 @@ interface DietDao {
     @Query("DELETE FROM meal_check WHERE type = :type AND epochDay = :epochDay")
     suspend fun deleteCheck(type: com.zenkaigym.data.entity.MealType, epochDay: Long)
 
-    @Query("DELETE FROM meal_check WHERE epochDay < :epochDay")
-    suspend fun pruneChecksBefore(epochDay: Long)
-
     // ---- Pratos extras (fora do cardápio) ----
 
     @Query("SELECT * FROM meal_extra WHERE epochDay = :epochDay ORDER BY id")
@@ -361,16 +368,7 @@ interface DietDao {
     /** Todas as refeições marcadas (exportação em CSV). */
     @Query("SELECT * FROM meal_check ORDER BY epochDay")
     suspend fun allChecks(): List<MealCheck>
-
-    /** Refeições feitas por dia, a partir de [from] (para o gráfico de aderência). */
-    @Query("SELECT epochDay, COUNT(*) AS count FROM meal_check WHERE epochDay >= :from AND skipped = 0 GROUP BY epochDay")
-    fun observeChecksPerDay(from: Long): Flow<List<DayCount>>
 }
-
-/** Agregados por dia usados nos gráficos de progresso. */
-data class DayCount(val epochDay: Long, val count: Int)
-
-data class DayVolume(val epochDay: Long, val volume: Double, val sets: Int)
 
 @Dao
 interface RecipeDao {

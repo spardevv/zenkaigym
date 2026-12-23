@@ -68,6 +68,7 @@ import com.zenkaigym.util.todayDayOfWeek
 import androidx.compose.runtime.mutableStateMapOf
 import com.zenkaigym.domain.MealSchedule
 import com.zenkaigym.domain.NutritionTarget
+import com.zenkaigym.domain.NutritionCalculator
 import com.zenkaigym.ui.ZenViewModel
 import com.zenkaigym.ui.components.FoodFormDialog
 import com.zenkaigym.ui.components.ConfirmDialog
@@ -81,7 +82,6 @@ import com.zenkaigym.ui.components.ZenCard
 import com.zenkaigym.ui.components.ZenChip
 import com.zenkaigym.ui.components.ZenDialog
 import com.zenkaigym.ui.components.ZenField
-import com.zenkaigym.ui.components.ZenHeader
 import com.zenkaigym.ui.components.ZenPage
 import com.zenkaigym.ui.components.currentWindowLayout
 import com.zenkaigym.ui.components.ZenTimePickerDialog
@@ -141,19 +141,19 @@ fun DietScreen(viewModel: ZenViewModel, onBack: () -> Unit) {
     ZenPage {
       Column(Modifier.fillMaxSize()) {
         ZenFixedHeader(
-            tr("Dieta"), "食", accent = Midori, subtitle = tr("Meta, horários e refeições"),
-            back = {
-                HeaderBar(onBack) {
-                    if (shoppingPlan != null) {
-                        ZenButton(
-                            "", { shopping = true }, accent = Zen.p.card, small = true, leading = ZenIcons.Cart,
-                            modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = tr("Lista de compras") }
-                        )
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    MoreButton({ menuOpen = true })
+            tr("Dieta"), "食", accent = Midori, back = { HeaderBar(onBack) },
+            actions = {
+                if (shoppingPlan != null) {
+                    ZenButton(
+                        "", { shopping = true }, accent = Zen.p.card, small = true, leading = ZenIcons.Cart,
+                        modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = tr("Lista de compras") }
+                    )
+                    Spacer(Modifier.width(6.dp))
                 }
-            }
+                MoreButton({ menuOpen = true })
+            },
+            // Com o carrinho e o "…", o selo só cabe ao lado do título a partir desta largura.
+            showSeal = shoppingPlan == null || currentWindowLayout.widthDp >= 400
         )
         ZenTabs(DietTab.entries.map { ZenTab(tr(it.pt), Midori) }, tabIndex, { tabIndex = it })
         Spacer(Modifier.height(10.dp))
@@ -263,12 +263,13 @@ private fun TargetCard(profile: UserProfile, suggested: NutritionTarget?, viewMo
     var editing by remember { mutableStateOf(false) }
     var kcalText by remember(shown) { mutableStateOf(shown.kcal.toString()) }
     var proteinText by remember(shown) { mutableStateOf(shown.protein.toString()) }
+    var invalid by remember { mutableStateOf(false) }
 
     ZenCard(accent = Midori, entranceIndex = 0) {
         SectionTitle(if (accepted != null) tr("Sua meta diária") else tr("Meta sugerida"), accent = Midori)
         if (accepted == null) {
             Spacer(Modifier.height(4.dp))
-            Text(tr("Calculada com seu corpo, objetivo e dias de treino. Aceite ou ajuste."), color = Zen.p.muted)
+            Text(tr("Calculada com seu corpo, objetivo e tempo de treino. Aceite ou ajuste."), color = Zen.p.muted)
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -277,11 +278,21 @@ private fun TargetCard(profile: UserProfile, suggested: NutritionTarget?, viewMo
             StatPill(tr("carbo"), "${shown.carbs}g", Modifier.weight(1f), Ao)
             StatPill(tr("gordura"), "${shown.fat}g", Modifier.weight(1f), Midori)
         }
+        val minKcal = NutritionCalculator.minKcal(profile.sex)
+        val kcalInView = if (editing) kcalText.trim().toIntOrNull() ?: shown.kcal else shown.kcal
+        if (kcalInView <= minKcal) {
+            Spacer(Modifier.height(8.dp))
+            Text(tr("Abaixo de {0} kcal por dia, só com acompanhamento de nutricionista.", minKcal), color = Zen.p.muted)
+        }
         Spacer(Modifier.height(12.dp))
         if (editing) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ZenField(tr("Calorias"), kcalText, { kcalText = it }, Modifier.weight(1f), KeyboardType.Number, imeAction = ImeAction.Next)
-                ZenField(tr("Proteína (g)"), proteinText, { proteinText = it }, Modifier.weight(1f), KeyboardType.Number)
+                ZenField(tr("Calorias"), kcalText, { kcalText = it; invalid = false }, Modifier.weight(1f), KeyboardType.Number, imeAction = ImeAction.Next)
+                ZenField(tr("Proteína (g)"), proteinText, { proteinText = it; invalid = false }, Modifier.weight(1f), KeyboardType.Number)
+            }
+            if (invalid) {
+                Spacer(Modifier.height(6.dp))
+                Text(tr("Use de 800 a 6000 kcal e de 20 a 500 g de proteína."), color = Aka, style = MaterialTheme.typography.labelLarge)
             }
             Spacer(Modifier.height(10.dp))
             ZenButton(tr("Salvar minha meta"), {
@@ -290,13 +301,13 @@ private fun TargetCard(profile: UserProfile, suggested: NutritionTarget?, viewMo
                 if (k != null && p != null && k in 800..6000 && p in 20..500) {
                     viewModel.acceptCustomTarget(k, p)
                     editing = false
-                }
+                } else invalid = true
             }, accent = Midori, fill = true)
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (accepted == null && suggested != null) ZenButton(tr("Aceitar"), { viewModel.acceptTarget(suggested) }, accent = Midori)
                 ZenButton(tr("Ajustar"), { editing = true }, accent = Sakura)
-                if (accepted != null && suggested != null && suggested != accepted && suggested.kcal != accepted.kcal) {
+                if (accepted != null && suggested != null && (suggested.kcal != accepted.kcal || suggested.protein != accepted.protein)) {
                     ZenButton(tr("Usar sugerida"), { viewModel.acceptTarget(suggested) }, accent = Zen.p.card)
                 }
             }

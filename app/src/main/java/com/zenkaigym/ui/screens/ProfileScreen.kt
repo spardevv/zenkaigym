@@ -1,5 +1,6 @@
 package com.zenkaigym.ui.screens
 
+import com.zenkaigym.domain.decimal
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.fillMaxWidth
 import com.zenkaigym.ui.theme.Daidai
@@ -65,7 +66,7 @@ fun ProfileScreen(viewModel: ZenViewModel, onBack: () -> Unit) {
 
     // O formulário recomeça do perfil salvo sempre que ele muda (ao salvar ou ao registrar um peso novo).
     var height by rememberSaveable(body) { mutableStateOf(profile?.heightCm?.toString() ?: "") }
-    var weight by rememberSaveable(body) { mutableStateOf(profile?.weightKg?.let { "%.1f".format(it) } ?: "") }
+    var weight by rememberSaveable(body) { mutableStateOf(profile?.weightKg?.let { decimal(it) } ?: "") }
     var age by rememberSaveable(body) { mutableStateOf(profile?.age?.toString() ?: "") }
     var sex by rememberSaveable(body) { mutableStateOf(profile?.sex ?: Sex.MALE) }
     var goal by rememberSaveable(body) { mutableStateOf(profile?.goal ?: Goal.MAINTAIN) }
@@ -87,7 +88,7 @@ fun ProfileScreen(viewModel: ZenViewModel, onBack: () -> Unit) {
     fun reset() {
         profile?.let {
             height = it.heightCm.toString()
-            weight = "%.1f".format(it.weightKg)
+            weight = decimal(it.weightKg)
             age = it.age.toString()
             sex = it.sex
             goal = it.goal
@@ -98,7 +99,7 @@ fun ProfileScreen(viewModel: ZenViewModel, onBack: () -> Unit) {
 
     ZenPage {
       Column(Modifier.fillMaxSize()) {
-        ZenFixedHeader(tr("Perfil"), "己", accent = Sakura, subtitle = tr("Seus dados"), back = { HeaderBar(onBack) })
+        ZenFixedHeader(tr("Perfil"), "己", accent = Sakura, back = { HeaderBar(onBack) })
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState())
                 .padding(start = currentWindowLayout.gutter, end = currentWindowLayout.gutter, top = 4.dp, bottom = currentWindowLayout.gutter),

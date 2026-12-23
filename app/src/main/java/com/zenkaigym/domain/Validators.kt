@@ -8,13 +8,18 @@ sealed interface ProfileValidation {
 }
 
 object ProfileValidator {
+    private val WEIGHT = 30.0..300.0
+
+    /** Peso digitado, ou null se não é um número entre 30 e 300 kg. */
+    fun weight(text: String): Double? = text.toDecimalOrNull()?.takeIf { it in WEIGHT }
+
     fun validate(height: String, weight: String, age: String): ProfileValidation {
         val h = height.trim().toIntOrNull()
-        val w = weight.toDecimalOrNull()
+        val w = weight(weight)
         val a = age.trim().toIntOrNull()
         return when {
             h == null || h !in 100..250 -> ProfileValidation.Invalid(tr("Altura inválida (100–250 cm)."))
-            w == null || w !in 30.0..300.0 -> ProfileValidation.Invalid(tr("Peso inválido (30–300 kg)."))
+            w == null -> ProfileValidation.Invalid(tr("Peso inválido (30–300 kg)."))
             a == null || a !in 10..100 -> ProfileValidation.Invalid(tr("Idade inválida (10–100)."))
             else -> ProfileValidation.Valid(h, w, a)
         }

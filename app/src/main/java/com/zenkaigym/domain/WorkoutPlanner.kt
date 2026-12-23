@@ -51,6 +51,7 @@ data class WorkoutRequest(
  * Monta a ficha pelo tempo disponível: cada grupo muscular tem uma meta semanal de séries (mínimo e alvo,
  * ajustados por nível e foco), e as séries são distribuídas pelas sessões até acabar o tempo de cada dia.
  * Primeiro garante o mínimo de todos (grandes antes dos pequenos), depois sobe em direção ao alvo.
+ * Poucos exercícios com três ou quatro séries: cada sessão tem um limite de exercícios conforme o tempo.
  * Séries de exercícios compostos também contam (metade) para os músculos auxiliares.
  * Na academia completa, máquinas e polias (crossover etc.) são escolhidas antes de barras e halteres.
  */
@@ -59,6 +60,24 @@ object WorkoutPlanner {
     const val WARMUP_MIN = 5
     const val DEFAULT_MINUTES = 60
     private const val MAX_DIRECT_PER_SESSION = 6
+
+    /** Peso a partir do qual um grupo é grande: peito, dorsais, quadríceps, posteriores e glúteos. */
+    private const val BIG_WEIGHT = 0.9
+
+    /** Séries com que um exercício entra na ficha: menos que isso raramente vale montar o aparelho. */
+    private const val MIN_SETS = 3
+    private const val MAX_SETS = 4
+
+    /** Sessões bem curtas aceitam exercícios de duas séries, para ainda treinar o corpo todo. */
+    private const val SHORT_SESSION = 30
+
+    /** Minutos para trocar de aparelho e ajustar a carga, por exercício. */
+    private const val TRANSITION_MIN = 1.0
+
+    /** Exercícios de força que cabem bem numa sessão: 5 em meia hora, 8 em uma hora, 11 em uma hora e meia. */
+    private fun maxExercises(minutes: Int): Int = (minutes / 10 + 2).coerceIn(3, 12)
+
+    private fun openingSets(slot: Slot) = if (slot.minutes < SHORT_SESSION) MIN_SETS - 1 else MIN_SETS
 
     private class Volume(val min: Int, val target: Int, val weight: Double)
 
@@ -158,19 +177,22 @@ object WorkoutPlanner {
         val uses = mutableMapOf<Long, Int>()
         val effective = trained.associateWith { 0.0 }.toMutableMap()
 
-        // 0 = garante o mínimo de cada grupo, 1 = sobe até o alvo, 2 = usa o tempo que sobrar (até 1,5x o alvo).
-        for (phase in 0..2) {
+        // 0 = garante o mínimo dos grupos grandes (no máximo um exercício por sessão), 1 = o de todos, 2 = sobe até o alvo,
+        // 3 = usa o tempo que sobrar (até 1,5x o alvo).
+        for (phase in 0..3) {
+            val groups = if (phase == 0) trained.filter { volume.getValue(it).weight >= BIG_WEIGHT } else trained
             val goalOf = { g: MuscleGroup ->
                 when (phase) {
-                    0 -> minSets(g, request.level)
-                    1 -> targetSets(g, request.level, request.focus)
+                    0 -> minOf(minSets(g, request.level), (MIN_SETS * count).toDouble())
+                    1 -> minSets(g, request.level)
+                    2 -> targetSets(g, request.level, request.focus)
                     else -> targetSets(g, request.level, request.focus) * 1.5
                 }
             }
             while (true) {
                 var best: Pair<MuscleGroup, Slot>? = null
                 var bestScore = 0.0
-                for (g in trained) {
+                for (g in groups) {
                     val wanted = goalOf(g)
                     val deficit = wanted - effective.getValue(g)
                     if (deficit <= 0.0) continue
@@ -225,8 +247,6 @@ object WorkoutPlanner {
                 ExerciseCatalog.level(it).ordinal <= request.level.ordinal
         }
 
-    private fun capOf(kind: ExerciseKind) = if (kind == ExerciseKind.COMPOUND) 4 else 3
-
     /** Minutos de uma série (execução + descanso). Sessões curtas usam descanso menor nos isolados. */
     fun setMinutes(kind: ExerciseKind, goal: Goal, sessionMinutes: Int): Double = when (kind) {
         ExerciseKind.COMPOUND -> if (goal == Goal.GAIN) 2.5 else 2.0
@@ -245,7 +265,7 @@ object WorkoutPlanner {
 
     /** Bloco aberto do grupo na sessão (ainda com espaço para séries) ou, se não há, o próximo exercício a abrir. */
     private fun openBlock(slot: Slot, group: MuscleGroup) =
-        slot.blocks.firstOrNull { it.group == group && it.sets < capOf(it.exercise.kind) }
+        slot.blocks.firstOrNull { it.group == group && it.sets < MAX_SETS }
 
     /** Exercício novo para o grupo: compostos primeiro, depois isolados; entre iguais, o menos usado na semana. */
     private fun nextExercise(
@@ -270,8 +290,10 @@ object WorkoutPlanner {
     private fun canAdd(
         slot: Slot, group: MuscleGroup, pool: List<Exercise>, goal: Goal, uses: Map<Long, Int>, machines: Boolean
     ): Boolean {
-        val kind = openBlock(slot, group)?.exercise?.kind ?: nextExercise(slot, group, pool, uses, machines)?.kind ?: return false
-        return slot.left >= setMinutes(kind, goal, slot.minutes)
+        openBlock(slot, group)?.let { return slot.left >= setMinutes(it.exercise.kind, goal, slot.minutes) }
+        if (slot.blocks.size >= maxExercises(slot.minutes)) return false
+        val kind = nextExercise(slot, group, pool, uses, machines)?.kind ?: return false
+        return slot.left >= openingSets(slot) * setMinutes(kind, goal, slot.minutes) + TRANSITION_MIN
     }
 
     private fun addSets(
@@ -288,8 +310,8 @@ object WorkoutPlanner {
             block = Block(exercise, group, 0)
             slot.blocks += block
             uses[exercise.id] = uses.getOrDefault(exercise.id, 0) + 1
-            // Abre com duas séries quando há tempo: um exercício de uma série só raramente vale a pena.
-            if (slot.left >= 2 * setMinutes(exercise.kind, goal, slot.minutes)) sets = 2
+            sets = openingSets(slot)
+            slot.left -= TRANSITION_MIN
         }
         val cost = setMinutes(block.exercise.kind, goal, slot.minutes)
         block.sets += sets
@@ -305,6 +327,18 @@ object WorkoutPlanner {
         if (n >= sortedDays.size) sortedDays
         else (0 until n).map { sortedDays[it * sortedDays.size / n] }
 
+    /** Séries e repetições de um exercício colocado à mão na ficha. */
+    fun defaultItem(exercise: Exercise, goal: Goal): PlannedItem =
+        if (exercise.kind == ExerciseKind.CARDIO) PlannedItem(exercise.id, 1, repsFor(goal, exercise))
+        else PlannedItem(exercise.id, MIN_SETS, repsFor(goal, exercise))
+
+    /** Séries e repetições ao trocar o exercício [from] por [to] num item que tinha [sets] × [reps]. */
+    fun replacementItem(from: Exercise, to: Exercise, sets: Int, reps: String, goal: Goal): PlannedItem = when {
+        from.kind == to.kind -> PlannedItem(to.id, sets, reps)
+        from.kind == ExerciseKind.CARDIO || to.kind == ExerciseKind.CARDIO -> defaultItem(to, goal)
+        else -> PlannedItem(to.id, sets, repsFor(goal, to))
+    }
+
     private fun repsFor(goal: Goal, exercise: Exercise): String = when (exercise.kind) {
         ExerciseKind.HOLD -> "30-45s"
         ExerciseKind.CARDIO -> "10min"
@@ -316,7 +350,7 @@ object WorkoutPlanner {
 
     // ---- Leitura de um plano (testes e avisos na tela) ----
 
-    /** Minutos que o dia leva: séries com descanso + aquecimento (quando não é o próprio cardio) + cardio. */
+    /** Minutos que o dia leva: séries com descanso + troca de aparelho + aquecimento (quando não é o próprio cardio) + cardio. */
     fun estimateMinutes(day: PlannedDay, byId: Map<Long, Exercise>, goal: Goal, sessionMinutes: Int): Double {
         var total = 0.0
         day.items.forEachIndexed { i, item ->
@@ -325,7 +359,7 @@ object WorkoutPlanner {
                 total += Regex("\\d+").find(item.reps)?.value?.toInt() ?: 0
             } else {
                 if (i == 0) total += WARMUP_MIN
-                total += item.sets * setMinutes(exercise.kind, goal, sessionMinutes)
+                total += item.sets * setMinutes(exercise.kind, goal, sessionMinutes) + TRANSITION_MIN
             }
         }
         return total
