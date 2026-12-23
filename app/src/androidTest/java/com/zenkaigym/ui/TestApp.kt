@@ -1,5 +1,6 @@
 package com.zenkaigym.ui
 
+import com.zenkaigym.data.entity.WeightEntry
 import android.content.Context
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
@@ -76,6 +77,21 @@ class TestApp private constructor(private val context: Context) {
             repo.generateWorkoutProposal()
             repo.acceptWorkout(repo.proposedWorkout.first()!!.plan.id)
         }
+    }
+
+    /** Perfil com ficha ativa só no dia seguinte: hoje é descanso, qualquer que seja o dia. */
+    fun withRestToday(): TestApp = withProfile().apply {
+        val tomorrow = com.zenkaigym.util.dayOfWeekFromEpochDay(viewModel.clock.value.epochDay + 1)
+        runBlocking {
+            repo.saveAvailability((1..7).map { Availability(it, it == tomorrow, "18:00", "19:00") })
+            repo.generateWorkoutProposal()
+            repo.acceptWorkout(repo.proposedWorkout.first()!!.plan.id)
+        }
+    }
+
+    /** Como se o app já fosse usado há [days] dias: um peso registrado naquele dia. */
+    fun usedSince(days: Int): TestApp = apply {
+        runBlocking { db.profileDao().insertWeight(WeightEntry(epochDay = viewModel.clock.value.epochDay - days, weightKg = 82.0)) }
     }
 
     /** Perfil com dieta ativa (a sugestão aceita): assim o Dojo mostra as refeições do dia. */

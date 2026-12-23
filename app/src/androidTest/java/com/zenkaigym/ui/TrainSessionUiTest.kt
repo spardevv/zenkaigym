@@ -1,5 +1,9 @@
 package com.zenkaigym.ui
 
+import androidx.compose.ui.test.hasSetTextAction
+import com.zenkaigym.domain.LoadAdvice
+import com.zenkaigym.domain.DoneSet
+import com.zenkaigym.domain.Progression
 import org.junit.Assert.assertEquals
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.assertCountEquals
@@ -105,6 +109,30 @@ class TrainSessionUiTest {
         // Com tudo feito, não sobra descanso correndo.
         rule.waitUntil(5_000) { app.viewModel.rest.value == null }
         rule.onNodeWithText("Treino concluído").assertIsDisplayed()
+    }
+
+    @Test fun tocarNaDicaDeCargaPreencheAsSeries() {
+        app = TestApp.create().withWorkoutEveryDay()
+        app.viewModel.markRestPermissionAsked()
+        day = runBlocking { withTimeout(10_000) { app.viewModel.todayWorkout.first { it.session != null } } }.session!!
+        // Semana passada, todas as séries no topo da faixa: a dica é subir a carga.
+        val first = day.items.minByOrNull { it.item.position }!!
+        val range = Progression.parseReps(first.item.reps)!!
+        val sets = (1..first.item.sets).map { DoneSet(range.max, 20.0) }
+        val up = Progression.advise(listOf(sets), first.item.reps, first.exercise.kind) as LoadAdvice.AddWeight
+        runBlocking {
+            sets.forEachIndexed { i, s ->
+                app.repo.logSet(SetLog(epochDay = app.viewModel.clock.value.epochDay - 7, exerciseId = first.exercise.id, setIndex = i + 1, reps = s.reps, weightKg = s.weightKg))
+            }
+        }
+        rule.setContent(screen())
+        rule.waitUntil(5_000) { rule.onAllNodesWithTextCount("Suba!") > 0 }
+        fun fieldsWith(text: String) = rule.onAllNodes(hasSetTextAction() and hasText(text)).fetchSemanticsNodes().size
+        val target = Progression.kgText(up.toKg)
+        assertTrue(fieldsWith(target) == 0)
+        rule.onNodeWithText("Suba!").performClick()
+        rule.waitUntil(5_000) { fieldsWith(target) == first.item.sets }
+        assertTrue(app.viewModel.setsToday.value.isEmpty()) // só preenche: quem registra é o usuário
     }
 
     /** A permissão só é pedida depois de explicada, quando o primeiro descanso começa. */

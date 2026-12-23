@@ -1,5 +1,6 @@
 package com.zenkaigym.domain
 
+import com.zenkaigym.data.entity.BodyMeasure
 import com.zenkaigym.data.entity.Exercise
 import com.zenkaigym.data.entity.MealCheck
 import com.zenkaigym.data.entity.SetLog
@@ -70,6 +71,12 @@ object Csv {
             checks.sortedWith(compareBy({ it.epochDay }, { it.type.ordinal })).map {
                 listOf(date(it.epochDay), it.type.label, if (it.skipped) tr("não realizada") else tr("feita"), it.kcal)
             }
+        )
+
+    fun measures(measures: List<BodyMeasure>): String =
+        table(
+            listOf(tr("data"), tr("medida"), tr("cm")),
+            measures.sortedWith(compareBy({ it.epochDay }, { it.part.ordinal })).map { listOf(date(it.epochDay), it.part.label, it.cm) }
         )
 
     /** Uma linha por ingrediente: receita, peso pronto, ingrediente e gramas no lote. */

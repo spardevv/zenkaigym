@@ -158,7 +158,26 @@ class ProgressTest {
     }
 
     @Test
-    fun recorde_exercicioSemCargaNuncaContaRecorde() {
+    fun recorde_semCargaContaPelasRepeticoes() {
+        val sets = listOf(
+            set(today - 9, 3, 1, 20, 0.0), set(today - 9, 3, 2, 18, 0.0), // base: 20
+            set(today - 6, 3, 1, 20, 0.0),
+            set(today - 4, 3, 1, 25, 0.0),                                // recorde
+            set(today - 2, 3, 1, 6, 10.0),                                // ganhou carga: vira a base do peso
+            set(today - 1, 3, 1, 40, 0.0)                                 // com carga no histórico, repetição não conta mais
+        )
+        val r = Progress.personalRecords(sets, mapOf(3L to "Flexão"), mapOf(3L to ExerciseKind.COMPOUND)).single()
+        assertEquals(today - 4, r.epochDay)
+        assertEquals(listOf("25 reps", "20", "5"), listOf(r.valueText, r.previousText, r.gainText))
+        val hold = Progress.personalRecords(sets.take(4), emptyMap(), mapOf(3L to ExerciseKind.HOLD)).single()
+        assertEquals("25 s", hold.valueText)
+        assertTrue(Progress.personalRecords(sets.take(4), emptyMap(), mapOf(3L to ExerciseKind.CARDIO)).isEmpty())
+        val kg = RecordEntry(1, "Supino", 42.5, 40.0, today)
+        assertEquals(listOf("42,5 kg", "40", "2,5"), listOf(kg.valueText, kg.previousText, kg.gainText))
+    }
+
+    @Test
+    fun recorde_semSaberOTipoDoExercicioRepeticaoNaoConta() {
         val sets = listOf(set(today - 5, 3, 1, 20, 0.0), set(today - 2, 3, 1, 25, 0.0))
         assertTrue(Progress.personalRecords(sets, emptyMap()).isEmpty())
     }

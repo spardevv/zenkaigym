@@ -61,6 +61,22 @@ class AppFlags(context: Context) {
         get() = prefs.getLong("swap_day_id", -1L)
         set(value) = prefs.edit().putLong("swap_day_id", value).apply()
 
+    /** Treino livre: o dia de descanso (epochDay) em que vale e a sessão da ficha escolhida. -1 = nenhum. */
+    var freeDay: Long
+        get() = prefs.getLong("free_day", -1L)
+        set(value) = prefs.edit().putLong("free_day", value).apply()
+    var freeDayId: Long
+        get() = prefs.getLong("free_day_id", -1L)
+        set(value) = prefs.edit().putLong("free_day_id", value).apply()
+
+    /** Dia (epochDay) do último backup exportado e o dia em que o lembrete de backup foi dispensado. -1 = nunca. */
+    var lastExport: Long
+        get() = prefs.getLong("last_export", -1L)
+        set(value) = prefs.edit().putLong("last_export", value).apply()
+    var backupSnoozed: Long
+        get() = prefs.getLong("backup_snoozed", -1L)
+        set(value) = prefs.edit().putLong("backup_snoozed", value).apply()
+
     /** Manter a tela acesa no modo treino. */
     var keepScreenOn: Boolean
         get() = prefs.getBoolean("keep_screen_on", true)

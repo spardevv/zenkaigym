@@ -53,6 +53,61 @@ class WeekPlanningTest {
     }
 
     @Test
+    fun treinoLivre_soValeNoDescansoENaoMexeNaSemana() {
+        val tuesday = monday + 1
+        val free = WorkoutWeek.assign(sessions, tuesday, WeekStart.MONDAY, emptyList(), free = WorkoutWeek.Override(tuesday, 3))
+        assertEquals(3L, free.session?.day?.id)
+        assertTrue(free.free)
+        // No dia seguinte a ficha segue como sempre, mesmo com o extra concluído.
+        val next = WorkoutWeek.assign(sessions, monday + 2, WeekStart.MONDAY, listOf(WorkoutLog(tuesday)), free = WorkoutWeek.Override(tuesday, 3))
+        assertEquals(2L, next.session?.day?.id)
+        assertFalse(next.free)
+    }
+
+    @Test
+    fun treinoLivre_naoTomaOLugarDoTreinoDoDiaNemDeSessaoApagada() {
+        val planned = WorkoutWeek.assign(sessions, monday, WeekStart.MONDAY, emptyList(), free = WorkoutWeek.Override(monday, 3))
+        assertEquals(1L, planned.session?.day?.id)
+        assertNull(WorkoutWeek.assign(sessions, monday + 1, WeekStart.MONDAY, emptyList(), free = WorkoutWeek.Override(monday + 1, 99)).session)
+    }
+
+    private fun yesterday(today: Long, logs: List<WorkoutLog> = emptyList(), diet: DietPlanFull? = null, checks: List<MealCheck> = emptyList()) =
+        Yesterday.of(today, sessions, logs, WeekStart.MONDAY, null, null, diet, emptyList(), checks)
+
+    @Test
+    fun ontem_trazASessaoEAMarcaDoDia() {
+        val open = yesterday(monday + 1)
+        assertEquals(monday, open.epochDay)
+        assertEquals(1L, open.session?.day?.id)
+        assertNull(open.workout)
+        assertEquals(false, yesterday(monday + 1, listOf(WorkoutLog(monday, finished = false))).workout)
+        assertEquals(true, yesterday(monday + 1, listOf(WorkoutLog(monday))).workout)
+    }
+
+    @Test
+    fun ontem_noInicioDaSemanaOlhaASemanaPassada() {
+        // Hoje é segunda: ontem foi domingo, da semana anterior, e era descanso.
+        val sunday = yesterday(monday)
+        assertEquals(monday - 1, sunday.epochDay)
+        assertNull(sunday.session)
+        // Domingo como hoje, sexta marcada: sábado sem sessão.
+        assertNull(yesterday(monday + 6, listOf(WorkoutLog(monday + 4))).session)
+    }
+
+    @Test
+    fun ontem_mostraSoAsRefeicoesDaqueleDiaComACaloriaPlanejada() {
+        val rice = Food(1, "Arroz", FoodCategory.CARB, 130.0, 2.5, 28.0, 0.3)
+        fun meal(id: Long, dow: Int, type: MealType) = MealFull(Meal(id, 1, type.pt, id.toInt(), type, dow), listOf(MealItemFull(MealItem(id, id, 1, 200), rice)))
+        val diet = DietPlanFull(
+            DietPlan(1, PlanStatus.ACTIVE, 2000, 100, 200, 60, 0),
+            listOf(meal(1, 1, MealType.DINNER), meal(2, 1, MealType.BREAKFAST), meal(3, 2, MealType.LUNCH))
+        )
+        val y = yesterday(monday + 1, diet = diet, checks = listOf(MealCheck(MealType.DINNER, monday, skipped = true)))
+        assertEquals(listOf(MealType.BREAKFAST to null, MealType.DINNER to false), y.meals.map { it.meal.meal.type to it.done })
+        assertEquals(260, y.meals.first().kcal)
+    }
+
+    @Test
     fun sessaoNaoRealizada_passaParaOProximoDiaDeTreino() {
         val result = assign(monday + 2, WorkoutLog(monday, finished = false))
         assertEquals(1L, result.session?.day?.id)

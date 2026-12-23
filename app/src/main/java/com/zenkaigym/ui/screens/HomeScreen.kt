@@ -1,5 +1,10 @@
 package com.zenkaigym.ui.screens
 
+import androidx.compose.ui.graphics.Color
+import com.zenkaigym.data.Backup
+import androidx.compose.ui.platform.LocalContext
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
 import com.zenkaigym.domain.setsText
 import com.zenkaigym.domain.exercisesText
 import com.zenkaigym.ui.theme.Daidai
@@ -133,12 +138,23 @@ fun HomeScreen(viewModel: ZenViewModel, onNavigate: (String) -> Unit, showMenuSe
     // Quem já usava o app antes de existir o nome é perguntado uma vez, num cartão que dá para dispensar.
     val askName = profile?.let { it.name == null } == true && !namePromptDismissed
     var editingName by remember { mutableStateOf(false) }
+    val backupDue by viewModel.backupDue.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) viewModel.exportData(context, uri)
+    }
+    val yesterday by viewModel.yesterday.collectAsStateWithLifecycle()
+    var markingYesterday by remember { mutableStateOf(false) }
+    // Só aparece quando ontem tinha o que marcar.
+    val openYesterday: (() -> Unit)? = if (yesterday?.isEmpty == false) ({ markingYesterday = true }) else null
 
     // Se o conteúdo não couber (celular mais baixo, barra de 3 botões, letra maior), o Dojo se compacta uma vez:
     // tira os kanji dos músculos e aperta os espaços. A rolagem continua só como último recurso.
     val scroll = rememberScrollState()
     val layout = currentWindowLayout
-    var tight by remember(layout, askName) { mutableStateOf(false) }
+    // Um convite por vez: primeiro o nome, depois o backup.
+    val askBackup = !askName && backupDue && profile != null
+    var tight by remember(layout, askName, askBackup) { mutableStateOf(false) }
     // Espera a tela assentar (o título do treino se ajusta depois da primeira medida): se a sobra some nesse meio-tempo,
     // o efeito é cancelado e nada muda.
     LaunchedEffect(scroll.maxValue) {
@@ -191,6 +207,7 @@ fun HomeScreen(viewModel: ZenViewModel, onNavigate: (String) -> Unit, showMenuSe
                         onTrain = viewModel::startTraining, onSkip = viewModel::setWorkoutSkipped,
                         onDone = viewModel::setWorkoutDone,
                         onChange = { changingWorkout = true },
+                        onRest = viewModel::cancelFreeWorkout, onYesterday = openYesterday,
                         compact = tight
                     ) { day ->
                         // O treino de hoje já aparece com as trocas feitas só para hoje.
@@ -203,13 +220,15 @@ fun HomeScreen(viewModel: ZenViewModel, onNavigate: (String) -> Unit, showMenuSe
                         goal = goal, dayDelta = balance.todayKcal - todayBurn.toDouble(), weekSurplus = balance.surplusKcal,
                         onDone = viewModel::setMealDone, onSkip = viewModel::setMealSkipped,
                         onAddExtra = { addingExtra = it },
-                        onRemoveExtra = viewModel::removeExtra
+                        onRemoveExtra = viewModel::removeExtra,
+                        onYesterday = openYesterday
                     )
                 }
                 val waterCard: @Composable () -> Unit = {
                     WaterCard(water, waterGoal, onAdd = { viewModel.addWater(Water.GLASS_ML) }, onUndo = { viewModel.addWater(-Water.GLASS_ML) })
                 }
                 if (askName) NamePrompt(onAnswer = { editingName = true }, onDismiss = viewModel::dismissNamePrompt)
+                if (askBackup) BackupPrompt(onExport = { exportLauncher.launch(Backup.suggestedName()) }, onDismiss = viewModel::snoozeBackupReminder)
                 // Água no topo; em telas largas, treino e refeição ficam lado a lado embaixo dela.
                 waterCard()
                 if (currentWindowLayout.twoColumns) {
@@ -234,12 +253,22 @@ fun HomeScreen(viewModel: ZenViewModel, onNavigate: (String) -> Unit, showMenuSe
       }
     }
 
-    if (changingWorkout && workout != null && assignment.session != null) {
+    if (markingYesterday) yesterday?.let {
+        YesterdaySheet(
+            it, onDismiss = { markingYesterday = false },
+            onWorkout = viewModel::markYesterdayWorkout, onMeal = viewModel::markYesterdayMeal
+        )
+    }
+
+    if (changingWorkout && workout != null) {
         val plan = workout!!
+        // Num dia de descanso a sessão escolhida é um treino livre, à parte da semana.
+        val free = assignment.free || assignment.session == null
         ChangeWorkoutDialog(
             plan = plan,
-            current = assignment.session!!.day.id,
-            swapped = swapped,
+            current = assignment.session?.day?.id,
+            free = free,
+            swapped = if (free) assignment.free else swapped,
             preview = { dayId ->
                 // Como ficam os próximos dias de treino da semana se hoje for esta sessão.
                 val override = WorkoutWeek.Override(clock.epochDay, dayId)
@@ -251,8 +280,8 @@ fun HomeScreen(viewModel: ZenViewModel, onNavigate: (String) -> Unit, showMenuSe
                         WEEK_DAYS_SHORT[dayOfWeekFromEpochDay(date) - 1] + ": " + (s?.let { tr(it.day.name) } ?: "—")
                     }
             },
-            onConfirm = { viewModel.chooseTodayWorkout(it); changingWorkout = false },
-            onRestore = { viewModel.clearTodayWorkoutSwap(); changingWorkout = false },
+            onConfirm = { if (free) viewModel.trainOnRestDay(it) else viewModel.chooseTodayWorkout(it); changingWorkout = false },
+            onRestore = { if (free) viewModel.cancelFreeWorkout() else viewModel.clearTodayWorkoutSwap(); changingWorkout = false },
             onDismiss = { changingWorkout = false }
         )
     }
@@ -273,12 +302,22 @@ fun HomeScreen(viewModel: ZenViewModel, onNavigate: (String) -> Unit, showMenuSe
 
 /** Convite discreto para informar o nome. */
 @Composable
-private fun NamePrompt(onAnswer: () -> Unit, onDismiss: () -> Unit) {
-    ZenCard(accent = Daidai) {
-        Text(tr("Como quer ser chamado?"), style = MaterialTheme.typography.titleMedium)
+private fun NamePrompt(onAnswer: () -> Unit, onDismiss: () -> Unit) =
+    Prompt(tr("Como quer ser chamado?"), tr("Informar nome"), Daidai, onAnswer, onDismiss)
+
+/** Lembrete de backup: os dados só existem neste aparelho. */
+@Composable
+private fun BackupPrompt(onExport: () -> Unit, onDismiss: () -> Unit) =
+    Prompt(tr("Guarde um backup dos seus dados"), tr("Exportar"), Ao, onExport, onDismiss)
+
+/** Convite do topo do Dojo: uma pergunta, a ação e "Agora não". */
+@Composable
+private fun Prompt(title: String, action: String, accent: Color, onAnswer: () -> Unit, onDismiss: () -> Unit) {
+    ZenCard(accent = accent) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ZenButton(tr("Informar nome"), onAnswer, Modifier.weight(1f), accent = Daidai, fill = true, small = true)
+            ZenButton(action, onAnswer, Modifier.weight(1f), accent = accent, fill = true, small = true)
             ZenButton(tr("Agora não"), onDismiss, accent = Zen.p.card, small = true)
         }
     }
@@ -307,6 +346,8 @@ private fun TodayWorkout(
     onSkip: (Boolean) -> Unit,
     onDone: (Boolean) -> Unit,
     onChange: () -> Unit,
+    onRest: () -> Unit,
+    onYesterday: (() -> Unit)?,
     compact: Boolean,
     withSwaps: (WorkoutDayFull) -> WorkoutDayFull
 ) {
@@ -332,6 +373,8 @@ private fun TodayWorkout(
                         Text(tr("Hoje o corpo cresce. Hidrate-se e durma bem."), color = Zen.p.muted, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
+                Spacer(Modifier.height(8.dp))
+                ZenButton(tr("Treinar mesmo assim"), onChange, Modifier.fillMaxWidth(), accent = Zen.p.card, fill = true, small = true)
             }
             else -> {
                 val items = today.items.sortedBy { it.item.position }
@@ -354,7 +397,11 @@ private fun TodayWorkout(
                 // Resumo: quantos exercícios e séries (e de que dia foi remarcado, se for o caso).
                 val summary = (if (window != null && !timeBeside) window.format() + " · " else "") +
                     exercisesText(items.size) + " · " + setsText(items.sumOf { it.item.sets }) +
-                    if (assignment.moved) " · " + tr("Remarcado de {0}", WEEK_DAYS_SHORT[today.day.dayOfWeek - 1]) else ""
+                    when {
+                        assignment.free -> " · " + tr("Treino livre")
+                        assignment.moved -> " · " + tr("Remarcado de {0}", WEEK_DAYS_SHORT[today.day.dayOfWeek - 1])
+                        else -> ""
+                    }
                 Text(summary, color = Zen.p.muted, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (!compactHeight) {
                     // Os grupos musculares do treino, em kanji; o treino completo fica na aba Treino e no modo treino.
@@ -405,7 +452,8 @@ private fun TodayWorkout(
                         onMarkDone = { onDone(true) },
                         onUndoDone = { onDone(false) },
                         onSkip = { onSkip(true) },
-                        onChange = onChange
+                        onChange = onChange,
+                        free = assignment.free, onRest = onRest, onYesterday = onYesterday
                     )
                 }
             }
@@ -430,7 +478,8 @@ private fun NextMeal(
     onDone: (MealType, Boolean, Int?) -> Unit,
     onSkip: (MealType, Boolean) -> Unit,
     onAddExtra: (MealFull) -> Unit,
-    onRemoveExtra: (Long) -> Unit
+    onRemoveExtra: (Long) -> Unit,
+    onYesterday: (() -> Unit)?
 ) {
     ZenCard(accent = Aka, entranceIndex = 2) {
         if (diet == null) {
@@ -581,7 +630,8 @@ private fun NextMeal(
                 onDismiss = { menuMeal = null },
                 onOther = { onAddExtra(meal) },
                 onSkip = { onSkip(type, true) },
-                onMenu = { onNavigate(Routes.DIET) }
+                onMenu = { onNavigate(Routes.DIET) },
+                onYesterday = onYesterday
             )
         }
 

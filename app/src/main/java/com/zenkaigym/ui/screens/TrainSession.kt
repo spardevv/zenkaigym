@@ -1,5 +1,8 @@
 package com.zenkaigym.ui.screens
 
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.ui.text.style.TextDecoration
+import com.zenkaigym.domain.DoneSet
 import com.zenkaigym.ui.components.color
 import com.zenkaigym.ui.components.ZenIcon
 import com.zenkaigym.ui.components.ZenIcons
@@ -159,6 +162,13 @@ private val DraftsSaver = listSaver<SnapshotStateMap<Pair<Long, Int>, SetDraftSt
 private fun SetLog.asDraft() = SetDraftState(
     if (weightKg > 0) kgText(weightKg) else "", reps.toString(), rir, note.orEmpty(), distanceKm?.let(::kgText).orEmpty()
 )
+
+/** O rascunho com a carga e as repetições que o conselho pede; esforço, nota e aquecimentos ficam como estão. */
+private fun SetDraftState.following(advice: LoadAdvice, planned: String): SetDraftState {
+    val current = DoneSet(reps.toIntOrNull() ?: 0, weight.decimal() ?: 0.0)
+    val next = Progression.fill(advice, current, planned)
+    return if (next == current) this else copy(weight = kgText(next.weightKg), reps = next.reps.toString())
+}
 
 /** Texto decimal digitado ("2,5" ou "2.5") como número; null se vazio ou inválido. */
 private fun String.decimal(): Double? = trim().replace(',', '.').toDoubleOrNull()
@@ -364,6 +374,17 @@ fun TrainSessionScreen(day: WorkoutDayFull, viewModel: ZenViewModel, onClose: ()
                         entry = entry,
                         entranceIndex = 1,
                         hint = advice[id]?.hint(),
+                        // Já preenchido: tocar de novo não mudaria nenhuma série que falta.
+                        hintApplied = advice[id]?.let { a ->
+                            (1..entry.item.sets).all { i -> drafts[id to i]?.let { it.following(a, entry.item.reps) == it } ?: true }
+                        } ?: false,
+                        onHint = {
+                            advice[id]?.let { a ->
+                                (1..entry.item.sets).filter { (id to it) !in loggedKeys }.forEach { i ->
+                                    drafts[id to i]?.let { drafts[id to i] = it.following(a, entry.item.reps) }
+                                }
+                            }
+                        },
                         swappedFrom = originals[entry.item.id]?.takeIf { it.id != id },
                         warmups = warmups,
                         draftOf = { i -> loggedByKey[id to i]?.asDraft() ?: drafts[id to i] ?: SetDraftState("", "") },
@@ -642,6 +663,8 @@ private fun ExercisePanel(
     entry: WorkoutItemFull,
     entranceIndex: Int,
     hint: Hint?,
+    hintApplied: Boolean,
+    onHint: () -> Unit,
     swappedFrom: Exercise?,
     warmups: List<Int>,
     draftOf: (Int) -> SetDraftState,
@@ -710,7 +733,7 @@ private fun ExercisePanel(
         // A dica de carga só vale até a primeira série de trabalho ser registrada.
         if (hint != null && doneCount == 0) {
             Spacer(Modifier.height(6.dp))
-            SpeechTag(hint)
+            SpeechTag(hint, hintApplied, onHint)
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -887,13 +910,18 @@ internal fun HankoStamp(size: Dp = 40.dp) {
     }
 }
 
-/** Balão de fala com a dica de progressão de carga (subir, mais repetições ou deload). */
+/**
+ * Balão de fala com a dica de progressão de carga (subir, mais repetições ou deload). Tocar preenche as séries com ela;
+ * o ✓ mostra que os campos já estão assim.
+ */
 @Composable
-private fun SpeechTag(hint: Hint) {
+private fun SpeechTag(hint: Hint, applied: Boolean, onClick: () -> Unit) {
     val p = Zen.p
     val border = Zen.look.thinBorder
     // Pontinha para cima, apontando para o nome do exercício; desenhada por cima da borda do balão.
-    Column {
+    Column(
+        Modifier.defaultMinSize(minHeight = 48.dp).clickable(enabled = !applied, onClickLabel = tr("Preencher as séries com esta dica"), role = Role.Button, onClick = onClick)
+    ) {
         Canvas(Modifier.padding(start = 16.dp).size(width = 14.dp, height = 7.dp)) {
             val tail = Path().apply {
                 moveTo(0f, size.height); lineTo(size.width / 2, 0f); lineTo(size.width, size.height)
@@ -901,12 +929,12 @@ private fun SpeechTag(hint: Hint) {
             drawPath(tail, hint.color)
             drawPath(tail, p.border, style = Stroke(width = border.toPx().coerceAtLeast(1f)))
         }
-        SpeechBubble(hint)
+        SpeechBubble(hint, applied)
     }
 }
 
 @Composable
-private fun SpeechBubble(hint: Hint) {
+private fun SpeechBubble(hint: Hint, applied: Boolean) {
     val p = Zen.p
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
@@ -926,6 +954,11 @@ private fun SpeechBubble(hint: Hint) {
                 .background(p.bg)
                 .border(Zen.look.thinBorder, p.border, Zen.look.smallShape)
                 .padding(horizontal = 8.dp, vertical = 3.dp)
+        )
+        if (applied) ZenIcon(ZenIcons.Check, Modifier.padding(start = 6.dp), size = 18.dp, description = tr("Séries preenchidas"))
+        else Text(
+            tr("Usar"), Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Black, textDecoration = TextDecoration.Underline
         )
     }
 }

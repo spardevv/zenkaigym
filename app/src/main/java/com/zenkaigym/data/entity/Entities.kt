@@ -274,6 +274,23 @@ data class GoalLog(
     val waterMl: Int
 )
 
+/** Parte do corpo medida com a fita. */
+enum class BodyPart(val pt: String, val kanji: String) {
+    WAIST("Cintura", "腰"), HIPS("Quadril", "尻"), CHEST("Peito", "胸"),
+    ARM("Braço", "腕"), THIGH("Coxa", "腿"), CALF("Panturrilha", "脚");
+
+    val label: String get() = tr(pt)
+}
+
+/** Medida corporal em centímetros; uma por parte e por dia (medir de novo no mesmo dia substitui). */
+@Entity(tableName = "body_measure", indices = [Index(value = ["epochDay", "part"], unique = true)])
+data class BodyMeasure(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val epochDay: Long,
+    val part: BodyPart,
+    val cm: Double
+)
+
 /** Agenda de refeições do usuário: uma linha por refeição do dia, com seu horário (HH:mm). */
 @Entity(tableName = "meal_slot")
 data class MealSlot(

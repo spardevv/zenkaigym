@@ -48,6 +48,15 @@ class MigrationTest {
     }
 
     @Test
+    fun v13ParaV14CriaAsMedidasVazias() {
+        helper.createDatabase(name, 13).use { db -> db.execSQL("INSERT INTO water_log (epochDay, ml) VALUES (20000, 2500)") }
+        helper.runMigrationsAndValidate(name, 14, true, AppDatabase.MIGRATION_13_14).use { db ->
+            db.query("SELECT ml FROM water_log").use { c -> c.moveToFirst(); assertEquals(2500, c.getInt(0)) }
+            db.query("SELECT COUNT(*) FROM body_measure").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+        }
+    }
+
+    @Test
     fun v12ParaV13CriaOHistoricoDeMetasVazio() {
         helper.createDatabase(name, 12).use { db ->
             db.execSQL("INSERT INTO water_log (epochDay, ml) VALUES (20000, 2500)")

@@ -1,5 +1,13 @@
 package com.zenkaigym.ui
 
+import com.zenkaigym.data.entity.WorkoutPlanFull
+import com.zenkaigym.data.entity.DietPlanFull
+import com.zenkaigym.data.entity.BodyPart
+import com.zenkaigym.data.entity.BodyMeasure
+import com.zenkaigym.domain.Yesterday
+import com.zenkaigym.domain.BackupSettings
+import com.zenkaigym.domain.BackupReminder
+import androidx.core.app.NotificationManagerCompat
 import com.zenkaigym.domain.tr
 import com.zenkaigym.domain.DietMode
 import com.zenkaigym.data.ExerciseCatalog
@@ -295,8 +303,9 @@ class ZenViewModel(
     private val _keepScreenOn = MutableStateFlow(flags.keepScreenOn)
     val keepScreenOn: StateFlow<Boolean> = _keepScreenOn
 
-    fun toggleKeepScreenOn() {
-        val value = !_keepScreenOn.value
+    fun toggleKeepScreenOn() = setKeepScreenOn(!_keepScreenOn.value)
+
+    private fun setKeepScreenOn(value: Boolean) {
         flags.keepScreenOn = value
         _keepScreenOn.value = value
     }
@@ -358,6 +367,17 @@ class ZenViewModel(
         if (flags.swapWeek >= 0 && flags.swapDayId >= 0) SwapState(flags.swapWeek, WorkoutWeek.Override(flags.swapFrom, flags.swapDayId)) else null
     )
 
+    /** Treino livre escolhido num dia de descanso (vale só naquele dia). */
+    private val _free = MutableStateFlow(if (flags.freeDay >= 0) WorkoutWeek.Override(flags.freeDay, flags.freeDayId) else null)
+
+    /** O que o usuário escolheu por cima da ficha: a troca da semana e o treino livre. */
+    private class Choices(val swap: SwapState?, val free: WorkoutWeek.Override?) {
+        /** A troca manual só vale na semana em que foi feita. */
+        fun overrideOn(epochDay: Long, start: WeekStart) = swap?.takeIf { it.week == start.weekStartOf(epochDay) }?.override
+    }
+
+    private val choices = combine(_swap, _free) { swap, free -> Choices(swap, free) }
+
     private val weekFrom = combine(today, _weekStart) { day, start -> start.weekStartOf(day) }.distinctUntilChanged()
 
     /** Treinos marcados (feitos ou não realizados) desde o início da semana. */
@@ -366,10 +386,8 @@ class ZenViewModel(
 
     /** Qual sessão da ficha cai hoje, já reorganizada pelos treinos não realizados da semana. */
     val todayWorkout: StateFlow<WorkoutWeek.Assignment> =
-        combine(activeWorkout, clock, _weekStart, weekWorkoutLogs, _swap) { plan, now, start, logs, swap ->
-            // A troca manual só vale na semana em que foi feita.
-            val override = swap?.takeIf { it.week == start.weekStartOf(now.epochDay) }?.override
-            WorkoutWeek.assign(plan?.days.orEmpty(), now.epochDay, start, logs, override)
+        combine(activeWorkout, clock, _weekStart, weekWorkoutLogs, choices) { plan, now, start, logs, choice ->
+            WorkoutWeek.assign(plan?.days.orEmpty(), now.epochDay, start, logs, choice.overrideOn(now.epochDay, start), choice.free)
         }.stateIn(viewModelScope, SharingStarted.Eagerly, WorkoutWeek.Assignment.REST)
 
     /** Há troca manual do treino de hoje valendo nesta semana. */
@@ -395,11 +413,68 @@ class ZenViewModel(
         clearSwap()
     }
 
+    /** Treina a sessão [dayId] num dia de descanso: vale só hoje e não mexe no resto da semana. */
+    fun trainOnRestDay(dayId: Long) {
+        if (trainingActive.value) return
+        val now = clock.value.epochDay
+        flags.freeDay = now
+        flags.freeDayId = dayId
+        _free.value = WorkoutWeek.Override(now, dayId)
+        toast(tr("Treino livre pronto! A semana da ficha não muda."))
+    }
+
+    /** Desiste do treino livre: hoje volta a ser descanso (as séries já registradas ficam no histórico). */
+    fun cancelFreeWorkout() {
+        if (trainingActive.value) return
+        clearFree()
+    }
+
+    private fun clearFree() {
+        flags.freeDay = -1L
+        flags.freeDayId = -1L
+        _free.value = null
+    }
+
     private fun clearSwap() {
         flags.swapWeek = -1L
         flags.swapFrom = -1L
         flags.swapDayId = -1L
         _swap.value = null
+    }
+
+    // ---- Ontem (marcar depois o que ficou sem marca) ----
+
+    private class PlansNow(val workout: WorkoutPlanFull?, val diet: DietPlanFull?, val slots: List<MealSlot>, val weights: List<WeightEntry>)
+
+    private val yesterdayLogs = combine(today, _weekStart) { day, start -> start.weekStartOf(day - 1) }.distinctUntilChanged()
+        .flatMapLatest { repo.workoutLogsFrom(it) }
+    private val yesterdayChecks = today.flatMapLatest { repo.mealChecks(it - 1) }
+
+    /** Treino e refeições de ontem; null enquanto carrega ou para quem começou a usar o app hoje. */
+    val yesterday: StateFlow<Yesterday?> = combine(
+        combine(activeWorkout, activeDiet, mealSlots, weights) { w, d, s, k -> PlansNow(w, d, s, k) },
+        yesterdayLogs, yesterdayChecks,
+        combine(today, _weekStart) { day, start -> day to start },
+        choices
+    ) { plans, logs, checks, (day, start), choice ->
+        if (plans.weights.none { it.epochDay < day } && logs.none { it.epochDay < day }) return@combine null
+        Yesterday.of(
+            day, plans.workout?.days.orEmpty(), logs, start, choice.overrideOn(day - 1, start), choice.free,
+            plans.diet, plans.slots, checks
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Marca o treino de ontem: feito, não realizado ou, com null, sem marca. */
+    fun markYesterdayWorkout(done: Boolean?) = launchSafe {
+        val day = clock.value.epochDay - 1
+        if (done == false) repo.setWorkoutSkipped(day, true) else repo.setWorkoutDone(day, done == true)
+        if (done == false) toast(tr("Anotado! A semana de treino foi reorganizada."))
+    }
+
+    /** Marca uma refeição de ontem; a feita fica com as calorias planejadas ([kcal]). */
+    fun markYesterdayMeal(type: MealType, done: Boolean?, kcal: Int) = launchSafe {
+        val day = clock.value.epochDay - 1
+        if (done == false) repo.setMealSkipped(type, day, true) else repo.setMealDone(type, day, done == true, kcal)
     }
 
     val weekChecks: StateFlow<List<MealCheck>> = weekFrom.flatMapLatest { repo.checksFrom(it) }
@@ -437,7 +512,7 @@ class ZenViewModel(
 
     /** Resumo do treino de hoje para a tela de conclusão. */
     val todaySummary: StateFlow<DaySummary?> = combine(repo.allSets, exercises, today) { sets, ex, day ->
-        WorkoutSummary.of(sets, day, ex.associate { it.id to it.name })
+        WorkoutSummary.of(sets, day, ex.associate { it.id to it.name }, ex.associate { it.id to it.kind })
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     // ---- Subida de nível (cena de comemoração) ----
@@ -501,6 +576,9 @@ class ZenViewModel(
         flags.titleTiersSeen = ""
         _titleUp.value = null
         _levelUp.value = null
+        clearSwap()
+        clearFree()
+        setBackupDates(export = -1L, snoozed = -1L)
         flags.namePromptDismissed = false
         _namePromptDismissed.value = false
         flags.foodsSeeded = true // a lista inicial de alimentos já foi recriada
@@ -529,6 +607,13 @@ class ZenViewModel(
                 when (result) {
                     Backup.ImportResult.OK -> {
                         stopTraining() // a ficha do modo treino aberto pode não existir mais
+                        clearSwap()
+                        clearFree()
+                        val canNotify = NotificationManagerCompat.from(app).areNotificationsEnabled()
+                        val settings = repo.backupSettings(app, uri)
+                        applySettings(settings, canNotify)
+                        // O arquivo acabou de ser lido: o lembrete de backup recomeça a contar daqui.
+                        setBackupDates(snoozed = clock.value.epochDay)
                         flags.lastLevelSeen = -1 // o nível do backup vira a nova referência, sem comemoração
                         flags.titleTiersSeen = ""
                         _titleUp.value = null
@@ -538,7 +623,8 @@ class ZenViewModel(
                         flags.setupDone = hasProfile
                         _showSetup.value = !hasProfile
                         withContext(Dispatchers.IO) { runCatching { ReminderScheduler.rescheduleAll(app) } }
-                        toast(tr("Dados importados!"))
+                        val muted = !canNotify && (settings.reminders == true || settings.waterReminders == true)
+                        toast(if (muted) tr("Dados importados! Para receber os lembretes, ligue-os em Ajustes.") else tr("Dados importados!"))
                     }
                     Backup.ImportResult.TOO_NEW -> toast(tr("Esse backup é de uma versão mais nova do app. Atualize o Zenkaigym."))
                     Backup.ImportResult.INVALID -> toast(tr("Esse arquivo não é um backup do Zenkaigym."))
@@ -548,6 +634,46 @@ class ZenViewModel(
             }
         }
     }
+
+    /** Ajustes deste aparelho que vão no backup. */
+    private fun currentSettings() = BackupSettings(
+        theme = _themeMode.value, style = _style.value, weekStart = _weekStart.value, language = _language.value,
+        keepScreenOn = _keepScreenOn.value, restSeconds = _restPreset.value,
+        reminders = _reminders.value, waterReminders = _waterReminders.value
+    )
+
+    /** Aplica os ajustes do backup; sem permissão para avisos ([canNotify]), os lembretes ficam desligados. */
+    private fun applySettings(settings: BackupSettings, canNotify: Boolean) {
+        settings.theme?.let(::setThemeMode)
+        settings.style?.let(::setStyle)
+        settings.weekStart?.let(::setWeekStart)
+        settings.language?.let(::setLanguage)
+        settings.keepScreenOn?.let(::setKeepScreenOn)
+        settings.restSeconds?.let(::setRestPreset)
+        settings.reminders?.let { setReminders(it && canNotify) }
+        settings.waterReminders?.let { setWaterReminders(it && canNotify) }
+    }
+
+    private class BackupDates(val export: Long, val snoozed: Long)
+
+    private val backupDates = MutableStateFlow(BackupDates(flags.lastExport, flags.backupSnoozed))
+
+    private fun setBackupDates(export: Long = flags.lastExport, snoozed: Long = flags.backupSnoozed) {
+        flags.lastExport = export
+        flags.backupSnoozed = snoozed
+        backupDates.value = BackupDates(export, snoozed)
+    }
+
+    /** Dia do último backup exportado neste aparelho; null = nunca. */
+    val lastExport: StateFlow<Long?> = backupDates.map { dates -> dates.export.takeIf { it >= 0 } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, flags.lastExport.takeIf { it >= 0 })
+
+    /** Faz tempo que não há backup: o Dojo mostra um convite que dá para dispensar. */
+    val backupDue: StateFlow<Boolean> = combine(today, progressStats, backupDates) { day, stats, dates ->
+        stats != null && BackupReminder.due(day, stats.firstDay, dates.export, dates.snoozed)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    fun snoozeBackupReminder() = setBackupDates(snoozed = clock.value.epochDay)
 
     /** Meta sugerida a partir do perfil e dos dias de treino salvos. */
     val suggestedTarget: StateFlow<NutritionTarget?> =
@@ -652,6 +778,25 @@ class ZenViewModel(
         toast(tr("Registro removido."))
     }
 
+    // ---- Medidas corporais ----
+
+    val measures: StateFlow<List<BodyMeasure>> = repo.measures.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun addMeasure(part: BodyPart, cm: Double) = launchSafe {
+        repo.addMeasure(clock.value.epochDay, part, cm)
+        toast(tr("Medida registrada!"))
+    }
+
+    fun editMeasure(id: Long, cm: Double) = launchSafe {
+        repo.editMeasure(id, cm)
+        toast(tr("Medida corrigida!"))
+    }
+
+    fun removeMeasure(id: Long) = launchSafe {
+        repo.removeMeasure(id)
+        toast(tr("Registro removido."))
+    }
+
     fun acceptTarget(target: NutritionTarget) = launchSafe {
         working(tr("Aplicando meta…")) { repo.updateTarget(target) }
         toast(tr("Meta salva! A dieta foi ajustada a ela."))
@@ -716,6 +861,7 @@ class ZenViewModel(
     fun acceptWorkout(planId: Long) = launchSafe {
         repo.acceptWorkout(planId)
         clearSwap()
+        clearFree()
         toast(tr("Ficha de treino ativada!"))
     }
     fun discardWorkout() = launchSafe { repo.discardWorkoutProposal() }
@@ -749,6 +895,7 @@ class ZenViewModel(
     ) = launchSafe {
         val today = clock.value.epochDay
         val best = repo.bestWeight(exercise.id, today)
+        val bestReps = repo.bestReps(exercise.id, today)
         val cardio = exercise.kind == ExerciseKind.CARDIO
         val kcal = if (cardio) Cardio.kcal(exercise.name, profile.value?.weightKg ?: 70.0, reps, distanceKm) else null
         repo.logSet(
@@ -758,7 +905,12 @@ class ZenViewModel(
                 distanceKm = distanceKm?.takeIf { cardio && it > 0 }, kcal = kcal
             )
         )
-        if (!warmup && Progression.isPersonalRecord(weightKg, best) && best > 0) toast(tr("Novo recorde! {0} kg", Progression.kgText(weightKg)))
+        if (warmup) return@launchSafe
+        when {
+            Progression.isPersonalRecord(weightKg, best) && best > 0 -> toast(tr("Novo recorde! {0}", Progression.kgText(weightKg) + " kg"))
+            !cardio && Progression.isRepRecord(reps, weightKg, best, bestReps) ->
+                toast(tr("Novo recorde! {0}", if (exercise.kind == ExerciseKind.HOLD) tr("{0} s", reps) else tr("{0} reps", reps)))
+        }
     }
 
     /** Esforço (RIR) e nota de uma série já registrada hoje. */
@@ -782,11 +934,13 @@ class ZenViewModel(
                     "peso.csv" to Csv.weights(data.weights),
                     "refeicoes.csv" to Csv.meals(data.checks),
                     "agua.csv" to Csv.water(data.water),
-                    "receitas.csv" to Csv.recipes(data.recipes)
+                    "receitas.csv" to Csv.recipes(data.recipes),
+                    "medidas.csv" to Csv.measures(data.measures)
                 )
-                repo.exportBackup(app, target, sheets)
+                repo.exportBackup(app, target, sheets, currentSettings())
             }.onFailure { Log.e("ZenViewModel", "Falha ao exportar", it) }.isSuccess
         }
+        if (ok) setBackupDates(export = clock.value.epochDay)
         toast(if (ok) tr("Backup salvo!") else tr("Não foi possível salvar o backup."))
     }
 

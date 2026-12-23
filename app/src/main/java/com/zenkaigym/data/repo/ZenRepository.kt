@@ -1,5 +1,8 @@
 package com.zenkaigym.data.repo
 
+import com.zenkaigym.domain.BackupSettings
+import com.zenkaigym.data.entity.BodyPart
+import com.zenkaigym.data.entity.BodyMeasure
 import com.zenkaigym.domain.RepLadder
 import com.zenkaigym.domain.NameValidator
 import com.zenkaigym.domain.tr
@@ -76,6 +79,7 @@ class ZenRepository(
 
     val profile = profileDao.observeProfile()
     val weights = profileDao.observeWeights()
+    val measures = profileDao.observeMeasures()
     val availability = profileDao.observeAvailability()
     val goals = profileDao.observeGoals()
     val foods = foodDao.observeFoods()
@@ -142,9 +146,13 @@ class ZenRepository(
         return result
     }
 
-    /** Grava o backup (.zip com o banco e as planilhas [sheets]) em [target]. */
-    suspend fun exportBackup(context: Context, target: Uri, sheets: Map<String, String>) =
-        withContext(Dispatchers.IO) { Backup.export(context, db, target, sheets) }
+    /** Grava o backup (.zip com o banco, as planilhas [sheets] e os ajustes [settings]) em [target]. */
+    suspend fun exportBackup(context: Context, target: Uri, sheets: Map<String, String>, settings: BackupSettings) =
+        withContext(Dispatchers.IO) { Backup.export(context, db, target, sheets, settings) }
+
+    /** Ajustes guardados no backup; vazio nos arquivos de versões antigas. */
+    suspend fun backupSettings(context: Context, source: Uri): BackupSettings =
+        withContext(Dispatchers.IO) { runCatching { Backup.settings(context, source) }.getOrDefault(BackupSettings()) }
 
     suspend fun hasProfile(): Boolean = profileDao.getProfile() != null
 
@@ -685,6 +693,16 @@ class ZenRepository(
 
     suspend fun recentSets(exerciseId: Long, beforeDay: Long, sessions: Int) = workoutDao.recentSets(exerciseId, beforeDay, sessions)
     suspend fun bestWeight(exerciseId: Long, beforeDay: Long) = workoutDao.bestWeight(exerciseId, beforeDay)
+    suspend fun bestReps(exerciseId: Long, beforeDay: Long) = workoutDao.bestReps(exerciseId, beforeDay)
+
+    // ---- Medidas corporais ----
+
+    suspend fun addMeasure(epochDay: Long, part: BodyPart, cm: Double) =
+        profileDao.upsertMeasure(BodyMeasure(epochDay = epochDay, part = part, cm = cm))
+
+    suspend fun editMeasure(id: Long, cm: Double) = profileDao.updateMeasure(id, cm)
+
+    suspend fun removeMeasure(id: Long) = profileDao.deleteMeasure(id)
 
     // ---- Água ----
 
@@ -702,12 +720,13 @@ class ZenRepository(
 
     class ExportData(
         val sets: List<SetLog>, val exercises: List<Exercise>, val weights: List<WeightEntry>,
-        val checks: List<MealCheck>, val water: List<WaterLog>, val recipes: List<RecipeFull> = emptyList()
+        val checks: List<MealCheck>, val water: List<WaterLog>, val recipes: List<RecipeFull> = emptyList(),
+        val measures: List<BodyMeasure> = emptyList()
     )
 
     suspend fun exportData(): ExportData = ExportData(
         workoutDao.allSetsForExport(), workoutDao.exercises(), profileDao.getWeights(), dietDao.allChecks(), dietDao.allWater(),
-        recipeDao.getRecipes()
+        recipeDao.getRecipes(), profileDao.getMeasures()
     )
 
     suspend fun setWorkoutDone(epochDay: Long, done: Boolean) {

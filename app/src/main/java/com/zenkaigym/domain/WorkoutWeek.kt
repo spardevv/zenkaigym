@@ -18,7 +18,9 @@ object WorkoutWeek {
     data class Assignment(
         val session: WorkoutDayFull?,
         val moved: Boolean = false,
-        val dropped: List<WorkoutDayFull> = emptyList()
+        val dropped: List<WorkoutDayFull> = emptyList(),
+        /** Treino escolhido num dia de descanso: é um extra e não mexe no resto da semana. */
+        val free: Boolean = false
     ) {
         companion object {
             val REST = Assignment(null)
@@ -37,12 +39,22 @@ object WorkoutWeek {
      */
     data class Override(val fromEpochDay: Long, val dayId: Long)
 
+    /** [free] é o treino livre de um dia de descanso: só vale no próprio dia e só se a ficha não tiver treino nele. */
     fun assign(
         sessions: List<WorkoutDayFull>,
         today: Long,
         weekStart: WeekStart,
         logs: List<WorkoutLog>,
-        override: Override? = null
+        override: Override? = null,
+        free: Override? = null
+    ): Assignment {
+        val planned = planned(sessions, today, weekStart, logs, override)
+        if (planned.session != null || free?.fromEpochDay != today) return planned
+        return sessions.firstOrNull { it.day.id == free.dayId }?.let { Assignment(it, free = true) } ?: planned
+    }
+
+    private fun planned(
+        sessions: List<WorkoutDayFull>, today: Long, weekStart: WeekStart, logs: List<WorkoutLog>, override: Override?
     ): Assignment {
         if (sessions.isEmpty()) return Assignment.REST
         val start = weekStart.weekStartOf(today)

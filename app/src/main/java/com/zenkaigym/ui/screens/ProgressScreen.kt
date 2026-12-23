@@ -138,6 +138,10 @@ fun ProgressScreen(viewModel: ZenViewModel, onBack: () -> Unit) {
     val clock by viewModel.clock.collectAsStateWithLifecycle()
     val style by viewModel.style.collectAsStateWithLifecycle()
     val profile by viewModel.profile.collectAsStateWithLifecycle()
+    val measures by viewModel.measures.collectAsStateWithLifecycle()
+    val yesterday by viewModel.yesterday.collectAsStateWithLifecycle()
+    var markingYesterday by remember { mutableStateOf(false) }
+    val openYesterday: (() -> Unit)? = if (yesterday?.isEmpty == false) ({ markingYesterday = true }) else null
     var tabIndex by rememberSaveable { mutableIntStateOf(0) }
     // Exercício aberto no histórico da aba Treino; o voltar do sistema fecha o detalhe antes de sair da tela.
     var historyId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -165,16 +169,26 @@ fun ProgressScreen(viewModel: ZenViewModel, onBack: () -> Unit) {
                     if (s == null) {
                         Text(tr("Carregando…"), color = Zen.p.muted)
                     } else when (tab) {
-                        ProgressTab.SUMMARY -> SummaryTab(s, style, profile, onShowLevel = viewModel::showLevel, onSeeAchievements = { tabIndex = ProgressTab.ACHIEVEMENTS.ordinal; historyId = null })
+                        ProgressTab.SUMMARY -> SummaryTab(s, style, profile, onYesterday = openYesterday, onShowLevel = viewModel::showLevel, onSeeAchievements = { tabIndex = ProgressTab.ACHIEVEMENTS.ordinal; historyId = null })
                         ProgressTab.TRAINING -> TrainingTab(s, viewModel, historyId, onOpenHistory = { historyId = it }, onCloseHistory = { historyId = null })
                         ProgressTab.DIET -> DietTab(s, clock.epochDay)
-                        ProgressTab.WEIGHT -> WeightTab(s, weights, viewModel::addWeight, viewModel::editWeight, viewModel::removeWeight)
+                        ProgressTab.WEIGHT -> {
+                            WeightTab(s, weights, viewModel::addWeight, viewModel::editWeight, viewModel::removeWeight)
+                            MeasuresCard(measures, viewModel::addMeasure, viewModel::editMeasure, viewModel::removeMeasure)
+                        }
                         ProgressTab.ACHIEVEMENTS -> AchievementsTab(s)
                     }
                 }
                 ScrollHints(scroll.canScrollBackward, scroll.canScrollForward, Modifier.matchParentSize())
             }
         }
+    }
+
+    if (markingYesterday) yesterday?.let {
+        YesterdaySheet(
+            it, onDismiss = { markingYesterday = false },
+            onWorkout = viewModel::markYesterdayWorkout, onMeal = viewModel::markYesterdayMeal
+        )
     }
 }
 
@@ -273,7 +287,7 @@ private fun TitlesCard(titles: TitleBoard, style: AppStyle, sex: Sex) {
         }
         Spacer(Modifier.height(12.dp))
         Text(
-            tr("Cada série vale 1 ponto no músculo principal e 0,5 nos que ajudam; recorde de carga vale +5."),
+            tr("Cada série vale 1 ponto no músculo principal e 0,5 nos que ajudam; recorde vale +5."),
             color = p.muted, style = MaterialTheme.typography.labelSmall
         )
     }
@@ -282,11 +296,11 @@ private fun TitlesCard(titles: TitleBoard, style: AppStyle, sex: Sex) {
 // ---- Resumo ----
 
 @Composable
-private fun SummaryTab(s: ProgressStats, style: AppStyle, profile: UserProfile?, onShowLevel: () -> Unit, onSeeAchievements: () -> Unit) {
+private fun SummaryTab(s: ProgressStats, style: AppStyle, profile: UserProfile?, onYesterday: (() -> Unit)?, onShowLevel: () -> Unit, onSeeAchievements: () -> Unit) {
     val context = LocalContext.current
     val sex = profile?.sex ?: Sex.MALE
     LevelCard(s.level, s.titles.main, style, sex, onShowLevel)
-    WeekCard(s)
+    WeekCard(s, onYesterday)
     ChallengesCard(s)
     TitlesCard(s.titles, style, sex)
 
@@ -388,7 +402,7 @@ private fun ShieldsCard(s: ProgressStats) {
 
 /** Meta da semana: treinos feitos x planejados, os sete dias e a dieta até agora. */
 @Composable
-private fun WeekCard(s: ProgressStats) {
+private fun WeekCard(s: ProgressStats, onYesterday: (() -> Unit)?) {
     val p = Zen.p
     val look = Zen.look
     ZenCard(accent = Ki, entranceIndex = 1) {
@@ -432,6 +446,10 @@ private fun WeekCard(s: ProgressStats) {
         }
         Spacer(Modifier.height(4.dp))
         ZenProgressBar(s.weekDietPercent / 100f, Midori)
+        if (onYesterday != null) {
+            Spacer(Modifier.height(12.dp))
+            ZenButton(tr("Marcar ontem"), onYesterday, accent = p.card, small = true)
+        }
     }
 }
 
@@ -564,7 +582,7 @@ private fun TrainingOverview(s: ProgressStats) {
         SectionTitle(tr("Recordes recentes"), accent = Ki)
         Spacer(Modifier.height(8.dp))
         if (s.recentRecords.isEmpty()) {
-            Text(tr("Quando você superar uma carga, o recorde aparece aqui."), color = Zen.p.muted)
+            Text(tr("Quando você superar uma carga ou suas repetições, o recorde aparece aqui."), color = Zen.p.muted)
         } else {
             s.recentRecords.forEach { r ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -573,11 +591,11 @@ private fun TrainingOverview(s: ProgressStats) {
                         Text(formatEpochDay(r.epochDay), color = Zen.p.muted, style = MaterialTheme.typography.labelSmall)
                     }
                     Text(
-                        "${kgText(r.weightKg)} kg",
+                        r.valueText,
                         style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black
                     )
                     Text(
-                        "  +${kgText(r.weightKg - r.previousKg)}",
+                        "  +${r.gainText}",
                         color = Sumi, style = MaterialTheme.typography.labelLarge,
                         modifier = Modifier.background(Midori).padding(horizontal = 6.dp, vertical = 2.dp)
                     )

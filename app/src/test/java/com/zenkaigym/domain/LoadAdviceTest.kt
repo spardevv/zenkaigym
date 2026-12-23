@@ -167,6 +167,34 @@ class LoadAdviceTest {
     }
 
     @Test
+    fun tocarNaDica_preencheACargaNovaNoComecoDaFaixa() {
+        val up = LoadAdvice.AddWeight(40.0, 42.5)
+        assertEquals(DoneSet(8, 42.5), Progression.fill(up, DoneSet(12, 40.0), "8-12"))
+        // Uma série mais leve de propósito continua como estava.
+        assertEquals(DoneSet(15, 30.0), Progression.fill(up, DoneSet(15, 30.0), "8-12"))
+        // Tocar de novo não sobe outra vez.
+        assertEquals(DoneSet(8, 42.5), Progression.fill(up, Progression.fill(up, DoneSet(12, 40.0), "8-12"), "8-12"))
+    }
+
+    @Test
+    fun tocarNaDica_maisRepeticoesEDeload() {
+        val reps = LoadAdvice.AddReps(40.0, 10)
+        assertEquals(DoneSet(10, 40.0), Progression.fill(reps, DoneSet(9, 40.0), "8-12"))
+        assertEquals(DoneSet(11, 40.0), Progression.fill(reps, DoneSet(11, 40.0), "8-12"))
+        assertEquals(DoneSet(8, 35.0), Progression.fill(LoadAdvice.Deload(40.0, 35.0), DoneSet(8, 40.0), "8-12"))
+        assertEquals(DoneSet(8, 30.0), Progression.fill(LoadAdvice.Deload(40.0, 35.0), DoneSet(8, 30.0), "8-12"))
+    }
+
+    @Test
+    fun recordeDeRepeticoes_soSemCargaEDepoisDaBase() {
+        assertEquals(true, Progression.isRepRecord(12, 0.0, 0.0, 10))
+        assertEquals(false, Progression.isRepRecord(10, 0.0, 0.0, 10))
+        assertEquals(false, Progression.isRepRecord(12, 0.0, 0.0, 0))
+        assertEquals(false, Progression.isRepRecord(12, 0.0, 20.0, 10))
+        assertEquals(false, Progression.isRepRecord(12, 20.0, 0.0, 10))
+    }
+
+    @Test
     fun arredondamentoEDescricaoDaCarga() {
         assertEquals(40.0, Progression.roundDown(40.5, 2.5), 0.0)
         assertEquals(42.5, Progression.roundDown(42.5, 2.5), 0.0)

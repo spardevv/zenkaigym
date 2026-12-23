@@ -135,6 +135,28 @@ object Progression {
         return DoneSet(reps, kg)
     }
 
+    /** A série [current] do jeito que o conselho [advice] pede, para preencher os campos com um toque. */
+    fun fill(advice: LoadAdvice, current: DoneSet, planned: String): DoneSet = when (advice) {
+        // Só as séries na carga de trabalho sobem; as mais leves foram escolha de quem treina.
+        is LoadAdvice.AddWeight ->
+            if (current.weightKg >= advice.fromKg && current.weightKg < advice.toKg)
+                DoneSet(parseReps(planned)?.min ?: current.reps, advice.toKg)
+            else current
+        is LoadAdvice.AddReps ->
+            if (current.weightKg >= advice.kg) current.copy(reps = max(current.reps, advice.targetReps)) else current
+        is LoadAdvice.Deload -> current.copy(weightKg = minOf(current.weightKg, advice.toKg))
+    }
+
+    /** Descansos fixos oferecidos em Ajustes, em segundos; 0 = automático. */
+    val REST_PRESETS = listOf(0, 60, 90, 120, 180)
+
+    /**
+     * Recorde de repetições (ou segundos), só para exercícios que nunca tiveram carga: com carga, quem conta é o peso.
+     * [previousReps] = o máximo de antes; o primeiro registro é a base, não um recorde.
+     */
+    fun isRepRecord(reps: Int, weightKg: Double, previousBestKg: Double, previousReps: Int): Boolean =
+        weightKg <= 0.0 && previousBestKg <= 0.0 && previousReps in 1 until reps
+
     /** Recorde pessoal: carga maior que qualquer registro anterior (e maior que zero). */
     fun isPersonalRecord(weightKg: Double, previousBest: Double): Boolean = weightKg > 0 && weightKg > previousBest
 

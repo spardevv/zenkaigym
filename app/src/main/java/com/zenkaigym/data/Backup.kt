@@ -1,5 +1,7 @@
 package com.zenkaigym.data
 
+import com.zenkaigym.domain.BackupSettings
+import com.zenkaigym.data.entity.BodyPart
 import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
@@ -26,13 +28,12 @@ import java.util.zip.ZipOutputStream
 /**
  * Cópia de segurança manual num único arquivo .zip, salvo onde o usuário escolhe (nada sai do aparelho sem esse gesto).
  *
- * O .zip leva o banco inteiro ([DB_ENTRY]: perfil, fichas, dieta, séries, peso, água, tudo) e, ao lado, planilhas
- * CSV para abrir no Excel. A importação lê esse mesmo .zip (e ainda aceita o .db solto das versões antigas).
+ * O .zip leva o banco inteiro ([DB_ENTRY]: perfil, fichas, dieta, séries, peso, água, tudo) e, ao lado, os ajustes
+ * do app ([SETTINGS_ENTRY]) e planilhas CSV para abrir no Excel. A importação lê esse mesmo .zip (e ainda aceita o .db solto das versões antigas).
  */
 object Backup {
     /** Versão do esquema do banco deste app; arquivos de versão maior vêm de um app mais novo e são recusados. */
-    private const val MAX_VERSION = 13 // manter igual a AppDatabase.version
-    private const val DB_NAME = "zenkaigym.db"
+    private const val MAX_VERSION = 14 // manter igual a AppDatabase.version
     /** Cópia temporária do arquivo escolhido, aberta à parte enquanto os dados são copiados. */
     private const val STAGING_NAME = "zenkaigym-import.db"
     private val SQLITE_HEADER = "SQLite format 3\u0000".toByteArray(Charsets.ISO_8859_1)
@@ -45,13 +46,17 @@ object Backup {
         "user_profile", "weight_entry", "availability", "food", "recipe", "recipe_ingredient", "exercise",
         "workout_plan", "workout_day", "workout_item",
         "diet_plan", "meal", "meal_item", "meal_slot", "meal_check",
-        "workout_log", "set_log", "workout_swap", "meal_extra", "water_log", "goal_log"
+        "workout_log", "set_log", "workout_swap", "meal_extra", "water_log", "goal_log", "body_measure"
     )
 
     enum class ImportResult { OK, INVALID, TOO_NEW }
 
     /** Nome do banco dentro do .zip. */
     const val DB_ENTRY = "zenkaigym.db"
+    /** Ajustes do app dentro do .zip; versões antigas do app ignoram essa entrada. */
+    const val SETTINGS_ENTRY = "ajustes.txt"
+    /** Os ajustes são poucas linhas: um arquivo maior que isto não é nosso. */
+    private const val MAX_SETTINGS_BYTES = 4_096
     /** Pasta das planilhas dentro do .zip. */
     const val SHEETS_DIR = "planilhas/"
     private val ZIP_HEADER = byteArrayOf(0x50, 0x4B, 0x03, 0x04)
@@ -61,22 +66,45 @@ object Backup {
         "zenkaigym-backup-${java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())}.zip"
 
     /**
-     * Grava em [target] o .zip com o banco e as [sheets] (nome do arquivo → texto CSV).
+     * Grava em [target] o .zip com o banco, os [settings] e as [sheets] (nome do arquivo → texto CSV).
      * Antes, descarrega o log de escrita (WAL) para o arquivo principal do banco.
      */
-    fun export(context: Context, db: AppDatabase, target: Uri, sheets: Map<String, String>) {
-        db.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
-        val source = context.getDatabasePath(DB_NAME)
+    fun export(context: Context, db: AppDatabase, target: Uri, sheets: Map<String, String>, settings: BackupSettings) {
+        val open = db.openHelper.writableDatabase
+        open.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
+        val source = File(checkNotNull(open.path) { "Banco sem arquivo" })
         val out = context.contentResolver.openOutputStream(target) ?: error("Não foi possível abrir o destino")
         ZipOutputStream(out).use { zip ->
             zip.putNextEntry(ZipEntry(DB_ENTRY))
             source.inputStream().use { it.copyTo(zip) }
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry(SETTINGS_ENTRY))
+            zip.write(settings.encode().toByteArray(Charsets.UTF_8))
             zip.closeEntry()
             sheets.forEach { (name, text) ->
                 zip.putNextEntry(ZipEntry(SHEETS_DIR + name))
                 zip.write(UTF8_BOM) // o Excel reconhece os acentos como UTF-8
                 zip.write(text.toByteArray(Charsets.UTF_8))
                 zip.closeEntry()
+            }
+        }
+    }
+
+    /** Ajustes guardados no .zip [source]; vazio se ele não os tiver (versões antigas ou .db solto). */
+    fun settings(context: Context, source: Uri): BackupSettings {
+        val input = context.contentResolver.openInputStream(source) ?: return BackupSettings()
+        ZipInputStream(input).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: return BackupSettings()
+                if (entry.name != SETTINGS_ENTRY) continue
+                val buffer = ByteArray(MAX_SETTINGS_BYTES)
+                var size = 0
+                while (size < buffer.size) {
+                    val read = zip.read(buffer, size, buffer.size - size)
+                    if (read < 0) break
+                    size += read
+                }
+                return BackupSettings.decode(String(buffer, 0, size, Charsets.UTF_8))
             }
         }
     }
@@ -188,7 +216,8 @@ object Backup {
         Triple("exercise", "equipment", Equipment.entries),
         Triple("workout_plan", "status", PlanStatus.entries), Triple("diet_plan", "status", PlanStatus.entries),
         Triple("meal", "type", MealType.entries), Triple("meal_slot", "type", MealType.entries),
-        Triple("meal_check", "type", MealType.entries), Triple("meal_extra", "type", MealType.entries)
+        Triple("meal_check", "type", MealType.entries), Triple("meal_extra", "type", MealType.entries),
+        Triple("body_measure", "part", BodyPart.entries)
     )
 
     /** "tabela.coluna" de cada coluna de enum que tem algum valor desconhecido. */

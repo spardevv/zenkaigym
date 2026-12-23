@@ -1,5 +1,6 @@
 package com.zenkaigym.data
 
+import com.zenkaigym.data.entity.BodyMeasure
 import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
@@ -42,9 +43,9 @@ import com.zenkaigym.data.entity.WorkoutSwap
         Exercise::class, WorkoutPlan::class, WorkoutDay::class, WorkoutItem::class,
         DietPlan::class, Meal::class, MealItem::class, MealSlot::class, MealCheck::class,
         WorkoutLog::class, SetLog::class, WorkoutSwap::class, MealExtra::class, WaterLog::class,
-        Recipe::class, RecipeIngredient::class, GoalLog::class
+        Recipe::class, RecipeIngredient::class, GoalLog::class, BodyMeasure::class
     ],
-    version = 13,
+    version = 14,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -203,12 +204,20 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v14: medidas corporais. */
+        val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `body_measure` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `epochDay` INTEGER NOT NULL, `part` TEXT NOT NULL, `cm` REAL NOT NULL)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_body_measure_epochDay_part` ON `body_measure` (`epochDay`, `part`)")
+            }
+        }
+
         fun create(context: Context): AppDatabase = open(context, "zenkaigym.db")
 
         /** Abre (ou cria) o banco [name] com todas as migrações; usado também para ler um backup antes de importar. */
         fun open(context: Context, name: String): AppDatabase =
             Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, name)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
                 .addCallback(object : Callback() {
                     // Antes de qualquer leitura: um valor fora dos enums derrubaria o app a cada abertura.
                     override fun onOpen(db: SupportSQLiteDatabase) = repairCatalog(db)

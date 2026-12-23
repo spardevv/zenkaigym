@@ -57,6 +57,57 @@ class DojoUiTest {
         rule.onNodeWithText("Como quer ser chamado?").assertDoesNotExist()
     }
 
+    private fun show(testApp: TestApp) {
+        app = testApp
+        app.viewModel.dismissNamePrompt()
+        rule.setContent { ZenkaigymTheme(darkTheme = false) { HomeScreen(app.viewModel, onNavigate = {}, showMenuSeal = true) } }
+    }
+
+    @Test fun diaDeDescansoAceitaTreinoLivreEVolta() {
+        show(TestApp.create().withRestToday())
+        rule.waitUntil(10_000) { rule.onAllNodesWithTextCount("TREINAR MESMO ASSIM") > 0 }
+        val session = app.viewModel.activeWorkout.value!!.days.first().day
+        rule.onNodeWithText("TREINAR MESMO ASSIM").performClick()
+        rule.onNodeWithText(session.name, substring = true).performClick()
+        rule.onNodeWithText("TREINAR ESTE HOJE").performClick()
+        rule.waitUntil(5_000) { app.viewModel.todayWorkout.value.free }
+        rule.onNodeWithText("TREINAR AGORA").assertIsDisplayed()
+        rule.onNodeWithText("Treino livre", substring = true).assertIsDisplayed()
+
+        openMenu()
+        rule.onNodeWithText("Voltar ao descanso").performClick()
+        rule.waitUntil(5_000) { app.viewModel.todayWorkout.value.session == null }
+        rule.onNodeWithText("DESCANSO").assertIsDisplayed()
+    }
+
+    @Test fun marcarOTreinoDeOntemPeloMenu() {
+        show(TestApp.create().withWorkoutEveryDay().usedSince(3))
+        rule.waitUntil(10_000) { app.viewModel.yesterday.value?.session != null && rule.onAllNodesWithTextCount("TREINAR AGORA") > 0 }
+        openMenu()
+        rule.onNodeWithText("Marcar o dia de ontem").performClick()
+        val name = app.viewModel.yesterday.value!!.session!!.day.name
+        rule.waitUntil(5_000) { rule.onAllNodesWithTextCount("ONTEM") > 0 }
+        rule.onNodeWithContentDescription("$name: Feito").performClick()
+        rule.waitUntil(5_000) { app.viewModel.yesterday.value?.workout == true }
+        // O treino de hoje não foi tocado; tocar de novo tira a marca.
+        assert(!app.viewModel.workoutDone.value)
+        rule.onNodeWithContentDescription("$name: Feito").performClick()
+        rule.waitUntil(5_000) { app.viewModel.yesterday.value?.let { it.workout == null } == true }
+    }
+
+    @Test fun quemComecouHojeNaoTemOntem() {
+        start()
+        openMenu()
+        rule.onNodeWithText("Marcar o dia de ontem").assertDoesNotExist()
+    }
+
+    @Test fun lembreteDeBackupPodeSerDispensado() {
+        show(TestApp.create().withWorkoutEveryDay().usedSince(40))
+        rule.waitUntil(10_000) { rule.onAllNodesWithTextCount("Guarde um backup dos seus dados") > 0 }
+        rule.onNodeWithText("AGORA NÃO").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTextCount("Guarde um backup dos seus dados") == 0 }
+    }
+
     @Test fun marcarComoFeitoPeloMenuDoCartao() {
         start()
         openMenu()

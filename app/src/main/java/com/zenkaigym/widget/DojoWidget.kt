@@ -133,7 +133,8 @@ class DojoWidget : AppWidgetProvider() {
             val plan = db.workoutDao().observeByStatus(PlanStatus.ACTIVE).first()
             val logs = db.workoutDao().observeWorkoutLogs(weekFrom).first()
             val override = if (flags.swapWeek == weekFrom && flags.swapDayId >= 0) WorkoutWeek.Override(flags.swapFrom, flags.swapDayId) else null
-            val session = WorkoutWeek.assign(plan?.days.orEmpty(), today, weekStart, logs, override).session
+            val free = WorkoutWeek.Override(flags.freeDay, flags.freeDayId)
+            val session = WorkoutWeek.assign(plan?.days.orEmpty(), today, weekStart, logs, override, free).session
             val todayLog = logs.firstOrNull { it.epochDay == today }
             val workout = when {
                 plan == null -> tr("Sem ficha ativa")

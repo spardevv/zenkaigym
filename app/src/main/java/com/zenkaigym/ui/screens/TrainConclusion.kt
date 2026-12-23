@@ -1,6 +1,5 @@
 package com.zenkaigym.ui.screens
 
-import com.zenkaigym.domain.decimal
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -89,7 +88,7 @@ fun TrainConclusion(
                 Spacer(Modifier.height(8.dp))
                 records.forEach { r ->
                     Text(
-                        "${tr(r.name)} · ${kgLabel(r.previousKg)} → ${kgLabel(r.weightKg)} kg",
+                        "${tr(r.name)} · ${r.previousText} → ${r.valueText}",
                         Modifier.fillMaxWidth().padding(vertical = 4.dp), fontWeight = FontWeight.Bold
                     )
                 }
@@ -102,5 +101,3 @@ fun TrainConclusion(
         }
     }
 }
-
-private fun kgLabel(kg: Double): String = decimal(kg, trim = true)

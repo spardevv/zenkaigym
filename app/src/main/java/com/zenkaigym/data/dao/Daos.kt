@@ -1,5 +1,6 @@
 package com.zenkaigym.data.dao
 
+import com.zenkaigym.data.entity.BodyMeasure
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
@@ -67,6 +68,24 @@ interface ProfileDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAvailability(list: List<Availability>)
+
+    // ---- Medidas corporais ----
+
+    @Query("SELECT * FROM body_measure ORDER BY epochDay, id")
+    fun observeMeasures(): Flow<List<BodyMeasure>>
+
+    @Query("SELECT * FROM body_measure ORDER BY epochDay, id")
+    suspend fun getMeasures(): List<BodyMeasure>
+
+    /** Medir a mesma parte de novo no mesmo dia substitui a medida. */
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertMeasure(measure: BodyMeasure)
+
+    @Query("UPDATE body_measure SET cm = :cm WHERE id = :id")
+    suspend fun updateMeasure(id: Long, cm: Double)
+
+    @Query("DELETE FROM body_measure WHERE id = :id")
+    suspend fun deleteMeasure(id: Long)
 
     // ---- Metas por data ----
 
@@ -196,6 +215,9 @@ interface WorkoutDao {
 
     @Query("DELETE FROM set_log WHERE epochDay = :epochDay AND exerciseId = :exerciseId AND setIndex = :setIndex")
     suspend fun deleteSet(epochDay: Long, exerciseId: Long, setIndex: Int)
+
+    @Query("SELECT COALESCE(MAX(reps), 0) FROM set_log WHERE exerciseId = :exerciseId AND warmup = 0 AND epochDay < :beforeDay")
+    suspend fun bestReps(exerciseId: Long, beforeDay: Long): Int
 
     @Query("SELECT COALESCE(MAX(weightKg), 0) FROM set_log WHERE exerciseId = :exerciseId AND warmup = 0 AND epochDay < :beforeDay")
     suspend fun bestWeight(exerciseId: Long, beforeDay: Long): Double

@@ -43,7 +43,7 @@ object Challenges {
         Template("weigh_in", "秤", "Registre seu peso {0} vez", { _, _ -> 1 }, { it.weighIns }),
         Template("water", "水", "Bata a meta de água em {0} dias", { _, _ -> 4 }, { it.waterGoalDays }),
         Template("cardio", "走", "Faça {0} min de cardio", { _, _ -> 45 }, { it.cardioMinutes }),
-        Template("record", "新", "Bata {0} recorde de carga", { _, _ -> 1 }, { it.records })
+        Template("record", "新", "Bata {0} recorde", { _, _ -> 1 }, { it.records })
     )
 
     private val sessions = Template("sessions", "週", "Faça {0} treinos", { planned, _ -> planned.coerceAtLeast(2) }, { it.sessions })

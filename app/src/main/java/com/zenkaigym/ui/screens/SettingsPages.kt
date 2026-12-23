@@ -1,5 +1,8 @@
 package com.zenkaigym.ui.screens
 
+import com.zenkaigym.domain.BackupReminder
+import com.zenkaigym.domain.plural
+import com.zenkaigym.domain.Progression
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -109,7 +112,7 @@ fun TrainingPage(viewModel: ZenViewModel) {
         SectionTitle(tr("Descanso entre séries"), accent = Ki)
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(0, 60, 90, 120, 180).forEach { seconds ->
+            Progression.REST_PRESETS.forEach { seconds ->
                 ZenChip(
                     if (seconds == 0) tr("Auto") else seconds.toString(),
                     restPreset == seconds, { viewModel.setRestPreset(seconds) }, Modifier.weight(1f), accent = Ki, compact = true
@@ -202,7 +205,7 @@ fun WeekLanguagePage(viewModel: ZenViewModel) {
 
 /** Exportar e importar. Os seletores de arquivo moram em [SettingsScreen] e chegam como funções. */
 @Composable
-fun BackupPage(onExport: () -> Unit, onImport: () -> Unit) {
+fun BackupPage(daysSinceExport: Int?, onExport: () -> Unit, onImport: () -> Unit) {
     ZenCard(accent = Ao, entranceIndex = 0) {
         SectionTitle(tr("Seus dados"), accent = Ao)
         Spacer(Modifier.height(6.dp))
@@ -212,7 +215,7 @@ fun BackupPage(onExport: () -> Unit, onImport: () -> Unit) {
         )
         Spacer(Modifier.height(10.dp))
         Text(
-            tr("Exporte tudo num arquivo .zip (perfil, fichas, dieta, treinos, peso, água e evolução) e importe esse mesmo arquivo para restaurar ou trocar de celular. Dentro dele há também planilhas CSV para abrir no Excel. O arquivo só vai para onde você escolher."),
+            tr("Exporte tudo num arquivo .zip (perfil, fichas, dieta, treinos, peso, medidas, água, evolução e ajustes) e importe esse mesmo arquivo para restaurar ou trocar de celular. Dentro dele há também planilhas CSV para abrir no Excel. O arquivo só vai para onde você escolher."),
             color = Zen.p.muted
         )
         Spacer(Modifier.height(10.dp))
@@ -220,6 +223,15 @@ fun BackupPage(onExport: () -> Unit, onImport: () -> Unit) {
             ZenButton(tr("Exportar dados"), onExport, Modifier.weight(1f), accent = Ao, fill = true)
             ZenButton(tr("Importar dados"), onImport, Modifier.weight(1f), accent = Zen.p.card, fill = true)
         }
+        Spacer(Modifier.height(10.dp))
+        Text(
+            when (daysSinceExport) {
+                null -> tr("Você ainda não exportou um backup.")
+                0 -> tr("Último backup: hoje")
+                else -> plural(daysSinceExport, tr("Último backup: ontem"), tr("Último backup: há {0} dias", daysSinceExport))
+            } + " · " + tr("O Dojo lembra você a cada {0} dias.", BackupReminder.EVERY_DAYS),
+            color = Zen.p.muted, style = MaterialTheme.typography.labelLarge
+        )
     }
 }
 

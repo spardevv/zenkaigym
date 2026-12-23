@@ -71,6 +71,8 @@ fun SettingsScreen(viewModel: ZenViewModel, onBack: () -> Unit = {}) {
     val reminders by viewModel.reminders.collectAsStateWithLifecycle()
     val waterReminders by viewModel.waterReminders.collectAsStateWithLifecycle()
     val weekStart by viewModel.weekStart.collectAsStateWithLifecycle()
+    val lastExport by viewModel.lastExport.collectAsStateWithLifecycle()
+    val clock by viewModel.clock.collectAsStateWithLifecycle()
     var confirming by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -170,6 +172,7 @@ fun SettingsScreen(viewModel: ZenViewModel, onBack: () -> Unit = {}) {
                 SettingsPage.REMINDERS -> RemindersPage(viewModel, ::changeReminders, ::changeWaterReminders)
                 SettingsPage.WEEK_LANGUAGE -> WeekLanguagePage(viewModel)
                 SettingsPage.BACKUP -> BackupPage(
+                    daysSinceExport = lastExport?.let { (clock.epochDay - it).toInt().coerceAtLeast(0) },
                     onExport = { exportLauncher.launch(Backup.suggestedName()) },
                     onImport = { importLauncher.launch(arrayOf("*/*")) }
                 )

@@ -65,8 +65,29 @@ data class Achievement(
     val fraction: Float get() = if (target <= 0) 1f else (progress.toFloat() / target).coerceIn(0f, 1f)
 }
 
-/** Novo recorde de carga num exercício: [weightKg] superou [previousKg] em [epochDay]. */
-data class RecordEntry(val exerciseId: Long, val name: String, val weightKg: Double, val previousKg: Double, val epochDay: Long)
+/**
+ * Novo recorde num exercício em [epochDay]: a carga [weightKg] superou [previousKg] ou, num exercício sem carga,
+ * [reps] superou [previousReps] (segundos, se [timed]).
+ */
+data class RecordEntry(
+    val exerciseId: Long, val name: String, val weightKg: Double, val previousKg: Double, val epochDay: Long,
+    val reps: Int = 0, val previousReps: Int = 0, val timed: Boolean = false
+) {
+    val byReps: Boolean get() = reps > 0
+
+    /** "42,5 kg", "15 reps" ou "60 s". */
+    val valueText: String get() = when {
+        !byReps -> Progression.kgText(weightKg) + " kg"
+        timed -> tr("{0} s", reps)
+        else -> tr("{0} reps", reps)
+    }
+
+    /** O valor de antes, só o número. */
+    val previousText: String get() = if (byReps) "$previousReps" else Progression.kgText(previousKg)
+
+    /** Quanto subiu, só o número. */
+    val gainText: String get() = if (byReps) "${reps - previousReps}" else Progression.kgText(weightKg - previousKg)
+}
 
 /** Séries feitas num grupo muscular (últimos 30 dias). */
 data class GroupShare(val group: MuscleGroup, val sets: Int)
@@ -196,7 +217,7 @@ object Progress {
         val sessionDays: Set<Long> = trainedDays + input.workoutLogs.filter { it.finished }.map { it.epochDay }
         val totalVolume = input.sets.sumOf { it.weightKg * it.reps }
 
-        val records = personalRecords(input.sets, names)
+        val records = personalRecords(input.sets, names, kindOf)
 
         // Semana atual.
         val currentWeek = start.weekStartOf(today)
@@ -332,17 +353,32 @@ object Progress {
         return perWeek.takeLast(weeks).sum().toDouble() / weeks
     }
 
-    /** Recorde = a carga mais alta de um dia que supera tudo o que o exercício já tinha (o 1º registro só vira base). */
-    fun personalRecords(sets: List<SetLog>, names: Map<Long, String>): List<RecordEntry> {
+    /**
+     * Recorde = a carga mais alta de um dia que supera tudo o que o exercício já tinha (o 1º registro só vira base).
+     * Enquanto o exercício nunca teve carga, valem as repetições (ou segundos). O cardio e os exercícios que não
+     * estão em [kindOf] não contam por repetição.
+     */
+    fun personalRecords(sets: List<SetLog>, names: Map<Long, String>, kindOf: Map<Long, ExerciseKind> = emptyMap()): List<RecordEntry> {
         val out = mutableListOf<RecordEntry>()
         sets.groupBy { it.exerciseId }.forEach { (exerciseId, list) ->
             var best = 0.0
+            var bestReps = 0
+            val kind = kindOf[exerciseId]
+            val countReps = kind != null && kind != ExerciseKind.CARDIO
             list.groupBy { it.epochDay }.toSortedMap().forEach { (day, daySets) ->
                 val top = daySets.maxOf { it.weightKg }
                 if (top > best) {
                     if (best > 0.0) out += RecordEntry(exerciseId, names[exerciseId].orEmpty(), top, best, day)
                     best = top
                 }
+                val reps = daySets.maxOf { it.reps }
+                if (countReps && Progression.isRepRecord(reps, top, best, bestReps)) {
+                    out += RecordEntry(
+                        exerciseId, names[exerciseId].orEmpty(), 0.0, 0.0, day,
+                        reps = reps, previousReps = bestReps, timed = kind == ExerciseKind.HOLD
+                    )
+                }
+                bestReps = maxOf(bestReps, reps)
             }
         }
         return out
@@ -389,8 +425,8 @@ object Progress {
             count("sessions_10", "拍", "Pegando o ritmo", "Conclua 10 treinos.", s.totalSessions, 10),
             count("sessions_50", "律", "Disciplina", "Conclua 50 treinos.", s.totalSessions, 50),
             count("sessions_100", "百", "Centurião", "Conclua 100 treinos.", s.totalSessions, 100),
-            count("record_1", "新", "Novo recorde", "Bata um recorde de carga.", s.records, 1),
-            count("record_10", "覇", "Caçador de recordes", "Bata 10 recordes de carga.", s.records, 10),
+            count("record_1", "新", "Novo recorde", "Bata um recorde de carga ou de repetições.", s.records, 1),
+            count("record_10", "覇", "Caçador de recordes", "Bata 10 recordes.", s.records, 10),
             Achievement("volume_1t", "重", "Uma tonelada", "Levante 1 tonelada no total.", kgVolume.coerceAtMost(1000), 1000, "${kgVolume.coerceAtMost(1000)} / 1000 kg"),
             Achievement("volume_10t", "岩", "Dez toneladas", "Levante 10 toneladas no total.", kgVolume.coerceAtMost(10000), 10000, "${kgVolume.coerceAtMost(10000)} / 10000 kg"),
             count("week_goal", "週", "Semana cheia", "Cumpra todos os treinos planejados de uma semana.", s.perfectWeeks, 1),

@@ -1,5 +1,10 @@
 package com.zenkaigym.ui
 
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import com.zenkaigym.data.entity.ExerciseKind
+import com.zenkaigym.data.entity.SetLog
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -68,6 +73,41 @@ class ProgressUiTest {
     @Test fun cartaoDeNivelAvisaQueETocavel() {
         start()
         rule.onNodeWithText("Toque para ver sua evolução", substring = true).assertIsDisplayed()
+    }
+
+    @Test fun registrarUmaMedidaNaAbaPeso() {
+        start()
+        rule.onAllNodesWithText("Peso").onFirst().performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTextCount("Cintura") > 0 }
+        rule.onNodeWithText("Cintura").performScrollTo().performClick()
+        rule.onAllNodes(hasSetTextAction()).onLast().performTextInput("84,5")
+        rule.onAllNodesWithText("REGISTRAR").onLast().performClick()
+        rule.waitUntil(5_000) { app.viewModel.measures.value.singleOrNull()?.cm == 84.5 }
+        rule.waitUntil(5_000) { rule.onAllNodesWithTextCount("84,5 cm") > 0 }
+    }
+
+    @Test fun recordeDeRepeticoesApareceNaAbaTreino() {
+        app = TestApp.create().withLoggedSet()
+        val today = app.viewModel.clock.value.epochDay
+        runBlocking {
+            val free = app.repo.exercises.first().first { it.kind == ExerciseKind.COMPOUND && it.name != app.loggedExerciseName }
+            listOf(today - 5 to 20, today - 2 to 25).forEach { (day, reps) ->
+                app.repo.logSet(SetLog(epochDay = day, exerciseId = free.id, setIndex = 1, reps = reps, weightKg = 0.0))
+            }
+            app.repo.setWorkoutDone(today - 2, true) // séries soltas não contam como treino, e a aba ficaria vazia
+        }
+        rule.setContent { ZenkaigymTheme(darkTheme = false) { ProgressScreen(app.viewModel, onBack = {}) } }
+        rule.waitUntil(10_000) { rule.onAllNodesWithTextCount("Resumo") > 0 }
+        openTrainingTab()
+        rule.onNodeWithText("25 reps").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun marcarOntemPelaEvolucao() {
+        app = TestApp.create().withWorkoutEveryDay().usedSince(3)
+        rule.setContent { ZenkaigymTheme(darkTheme = false) { ProgressScreen(app.viewModel, onBack = {}) } }
+        rule.waitUntil(10_000) { rule.onAllNodesWithTextCount("MARCAR ONTEM") > 0 }
+        rule.onNodeWithText("MARCAR ONTEM").performScrollTo().performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTextCount("ONTEM") > 0 }
     }
 
     @Test fun abasTemRotuloEscrito() {
