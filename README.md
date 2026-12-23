@@ -1,6 +1,6 @@
 # Zenkaigym 禅
 
-App Android de treino e dieta com visual de mangá. Você informa seus dados, e o app sugere metas, treino e dieta; **a decisão é sempre sua**: ajuste, troque itens, aceite ou descarte. Funciona **offline**, sem login e sem anúncios, e os dados ficam **só no aparelho**. A internet só é usada quando você toca em "Verificar atualização".
+App Android de treino e dieta com visual de mangá. Você informa seus dados, e o app sugere metas, treino e dieta; **a decisão é sempre sua**: ajuste, troque itens, aceite ou descarte. Funciona **offline**, sem login e sem anúncios, e os dados ficam **só no aparelho**. A internet só é usada quando você toca em "Verificar", em Ajustes, para procurar uma versão nova.
 
 <p align="center">
   <img src="docs/img/dojo.webp" width="230" alt="Dojo: água do dia, treino de hoje e próxima refeição">
